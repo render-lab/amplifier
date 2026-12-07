@@ -18,8 +18,8 @@ importers:
         specifier: 0.8.1
         version: 0.8.1(@renderinc/sdk@1.0.0)(supports-color@7.2.0)
       '@render-lab/tasks-render-kv':
-        specifier: 0.3.0
-        version: 0.3.0(@renderinc/sdk@1.0.0)(supports-color@7.2.0)
+        specifier: 0.3.1
+        version: 0.3.1(@renderinc/sdk@1.0.0)(supports-color@7.2.0)
       '@render-lab/tasks-slack':
         specifier: 0.3.0
         version: 0.3.0(@render-lab/triggers@0.2.0)(@renderinc/sdk@1.0.0)
@@ -406,10 +406,10 @@ packages:
     peerDependencies:
       '@renderinc/sdk': 1.0.0
 
-  '@render-lab/tasks-render-kv@0.3.0':
-    resolution: {integrity: sha512-IDZCL/d5wlo3aBAD4IpYTx+M6nEhoH4GZdPkgZSqkeQDnLw68dEk9sw6XXZyBVpin2sdiSiyccx4xLm+hxPtuw==}
+  '@render-lab/tasks-render-kv@0.3.1':
+    resolution: {integrity: sha512-ZL9Zyl1mCKdg28jvyREVkeRyBeDz7+pEjUZsMguldda9glPfsVSyru8cwUlKw8lbxWy5/UCTHOyVleDQJlrfvA==}
     peerDependencies:
-      '@renderinc/sdk': 1.0.0
+      '@renderinc/sdk': ^1.0.0
 
   '@render-lab/tasks-slack@0.3.0':
     resolution: {integrity: sha512-iIY8rhvGZTJ46vve7kVZEvJmAkvGhVV/0R6vW7eQa+IVa6JuqO/6D9scoB38o20ajUu8ZdA+wqDbTJMF4ftBcQ==}
@@ -1621,7 +1621,7 @@ snapshots:
       - ws
       - zod
 
-  '@render-lab/tasks-render-kv@0.3.0(@renderinc/sdk@1.0.0)(supports-color@7.2.0)':
+  '@render-lab/tasks-render-kv@0.3.1(@renderinc/sdk@1.0.0)(supports-color@7.2.0)':
     dependencies:
       '@renderinc/sdk': 1.0.0
       ioredis: 5.11.1(supports-color@7.2.0)
