@@ -12,8 +12,8 @@ importers:
         specifier: 2.1.11
         version: 2.1.11(hono@4.13.23)
       '@render-lab/tasks-core':
-        specifier: 0.3.0
-        version: 0.3.0(@renderinc/sdk@1.0.0)
+        specifier: 0.3.1
+        version: 0.3.1(@renderinc/sdk@1.0.0)
       '@render-lab/tasks-llm':
         specifier: 0.8.1
         version: 0.8.1(@renderinc/sdk@1.0.0)(supports-color@7.2.0)
@@ -396,10 +396,10 @@ packages:
     peerDependencies:
       '@renderinc/sdk': 1.0.0
 
-  '@render-lab/tasks-core@0.3.0':
-    resolution: {integrity: sha512-Zxj55JH7po49nGnhK9Ho+NkcG7WZhUxVuvGC72chGWuxBrxfTXxG2eZyKadnmWhTgMt5Fir+8/+CGRqXYzSczQ==}
+  '@render-lab/tasks-core@0.3.1':
+    resolution: {integrity: sha512-1RHfbfLwcw7hD/mEzaPtGLVNXvpQYQCblPMVtFHWRkKrUUDP5VSP0hssOgn8aT4LcYkwPq9N+s3xr6wzQG3ofg==}
     peerDependencies:
-      '@renderinc/sdk': 1.0.0
+      '@renderinc/sdk': ^1.0.0
 
   '@render-lab/tasks-llm@0.8.1':
     resolution: {integrity: sha512-lzS3d+hzZrp2dVGsx6j/uAsqQc6dFt2Gexwim/cfoWTPBjWT5+QFstFRpCf2CMiDfVhFtVc91S/BibTHfV2OcA==}
@@ -1603,7 +1603,7 @@ snapshots:
     dependencies:
       '@renderinc/sdk': 1.0.0
 
-  '@render-lab/tasks-core@0.3.0(@renderinc/sdk@1.0.0)':
+  '@render-lab/tasks-core@0.3.1(@renderinc/sdk@1.0.0)':
     dependencies:
       '@renderinc/sdk': 1.0.0
 
