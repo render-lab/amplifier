@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 2.1.11
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@5.0.1)
       '@render-lab/tasks-core':
         specifier: 0.3.0
         version: 0.3.0(@renderinc/sdk@1.0.0)
@@ -30,8 +30,8 @@ importers:
         specifier: 1.0.0
         version: 1.0.0
       hono:
-        specifier: 4.13.23
-        version: 4.13.23
+        specifier: 5.0.1
+        version: 5.0.1
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -957,6 +957,10 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
+  hono@5.0.1:
+    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+    engines: {node: '>=22.12.0'}
+
   hookified@1.15.1:
     resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
 
@@ -1540,6 +1544,10 @@ snapshots:
     dependencies:
       hono: 4.13.23
 
+  '@hono/node-server@2.1.11(hono@5.0.1)':
+    dependencies:
+      hono: 5.0.1
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -2119,6 +2127,8 @@ snapshots:
       hookified: 1.15.1
 
   hono@4.13.23: {}
+
+  hono@5.0.1: {}
 
   hookified@1.15.1: {}
 
