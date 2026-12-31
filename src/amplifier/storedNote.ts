@@ -5,12 +5,12 @@ import { SECONDS_PER_DAY } from "../time.js";
 import * as log from "../log.js";
 
 /**
- * A posted thread, kept so `amplifier.repost` can post it again.
+ * A thread's messages, kept so `amplifier.repost` can post it again.
  *
  * `amplifier.repost` needs the thread's content, and `@render-lab/tasks-slack`
  * 0.3.0 wraps no `conversations.replies` task, so reading the thread back from
  * Slack would mean a raw API call and a `channels:history` scope. `announce`
- * writes the rendered messages here instead, when it posts them.
+ * writes the rendered messages here instead, before it posts them.
  */
 export interface StoredNote {
   parent: PostMessageInput;
@@ -21,7 +21,7 @@ export interface StoredNote {
 const NOTE_PREFIX = "amplifier:note:";
 
 /**
- * Key the posted thread is stored under. The button carries this string.
+ * Key the thread is stored under. The button carries this string.
  *
  * Keyed by the group's drafts and not by the parent's `ts`, because the button
  * is built into the parent before it is posted and the `ts` only comes back
@@ -41,7 +41,7 @@ export function noteIds(key: string): string {
   return key.startsWith(NOTE_PREFIX) ? key.slice(NOTE_PREFIX.length) : key;
 }
 
-/** Store a posted thread under the announced marker's TTL. */
+/** Store a thread under the announced marker's TTL. */
 export async function storeNote(
   ctx: TaskContext,
   key: string,
