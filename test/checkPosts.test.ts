@@ -352,6 +352,85 @@ describe("checkPostsImpl", () => {
       expect(result.notified).toBe(1);
       expect(result.droppedPlatforms).toEqual([]);
     });
+
+    /** The event's draft, complete, beside draft 2 with X still in flight. */
+    function withPendingNeighbor(): PublishedPost[] {
+      return [
+        post("1", "2026-09-04T15:54:00Z", ["x"]),
+        post("2", "2026-09-04T15:55:00Z", ["linkedin"], { pending: ["x"] }),
+      ];
+    }
+
+    it("leaves another draft that is still publishing to its own event", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes.map((n) => n.draftIds)).toEqual([["1"]]);
+    });
+
+    it("leaves it when the event's draft is already announced", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+        "kv.get": (input) => ({ value: input.key === "amplifier:seen:1" ? "announced" : null }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes).toEqual([]);
+    });
+
+    it("announces another draft that has finished publishing", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({
+          posts: [
+            post("1", "2026-09-04T15:54:00Z", ["x"]),
+            post("2", "2026-09-04T15:55:00Z", ["linkedin"]),
+          ],
+        }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces a pending draft on a manual run", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, BASE);
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces a pending draft when settleMinutes is 0", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, { ...PENDING, settleMinutes: 0 });
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces the other draft once, on its own event", async () => {
+      const kv = kvStore(NOW);
+      const slack: string[] = [];
+      const complete = [
+        post("1", "2026-09-04T15:54:00Z", ["x"]),
+        post("2", "2026-09-04T15:55:00Z", ["linkedin", "x"]),
+      ];
+
+      const run1 = await check(runAt(kv, withPendingNeighbor(), slack).ctx, PENDING);
+      const run2 = await check(runAt(kv, complete, slack).ctx, { ...PENDING, draftId: "2" });
+
+      expect(run1.notes.map((n) => n.draftIds)).toEqual([["1"]]);
+      expect(run2.notes.map((n) => n.draftIds)).toEqual([["2"]]);
+    });
   });
 });
 
