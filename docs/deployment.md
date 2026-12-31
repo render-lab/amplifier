@@ -29,7 +29,7 @@ region Oregon, built from `main`.
    | `amplifier-workflow` | `RENDER_API_KEY`          | The same key, for the repost reminder's own run        |
    | `amplifier-workflow` | `WORKFLOW_SLUG`           | The slug from step 2, for the same reason              |
 
-   For Slack, add `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`. Both are required. To turn the Repost button on, also add `AMPLIFIER_REPOST_CHANNEL`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` to `amplifier-workflow`, and `SLACK_CLIENT_ID` and `SLACK_SIGNING_SECRET` to `amplifier-triggers`. All four Slack values are on the app's Basic Information page. `AMPLIFIER_PUBLIC_URL` comes later, in step 6, because it is the receiver's own URL. The Edit button also needs `SLACK_BOT_TOKEN` in `amplifier-triggers`, because the receiver opens the edit box itself. See [Reposting](../README.md#reposting) and [Editing a note](../README.md#editing-a-note).
+   For Slack, add `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`. Both are required. To turn the Repost button on, also add `AMPLIFIER_REPOST_CHANNEL`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `AMPLIFIER_TOKEN_KEY` to `amplifier-workflow`, and `SLACK_CLIENT_ID` and `SLACK_SIGNING_SECRET` to `amplifier-triggers`. The three `SLACK_` values are on the app's Basic Information page. Make `AMPLIFIER_TOKEN_KEY` with `openssl rand -base64 32`. It encrypts the stored user tokens, and only the Workflow service needs it. If you change the key, everybody must authorize again. `AMPLIFIER_PUBLIC_URL` comes later, in step 6, because it is the receiver's own URL. The Edit button also needs `SLACK_BOT_TOKEN` in `amplifier-triggers`, because the receiver opens the edit box itself. See [Reposting](../README.md#reposting) and [Editing a note](../README.md#editing-a-note).
 
    `NOTION_TOKEN` and `NOTION_DATABASE_ID` are only needed for the owner DMs; leave them out if you only want the announce path. See [Pinging a launch's owners](../README.md#pinging-a-launchs-owners).
 
@@ -362,13 +362,16 @@ host.
 5. Set the environment variables the button needs. In the Render Dashboard the two env
    groups are under **Env Groups**. `amplifier-triggers` gets `SLACK_CLIENT_ID`,
    `SLACK_SIGNING_SECRET` and `SLACK_BOT_TOKEN`. `amplifier-workflow` gets the client id
-   and the signing secret too, plus `SLACK_CLIENT_SECRET`, `AMPLIFIER_REPOST_CHANNEL`, and
-   `AMPLIFIER_PUBLIC_URL`. Redeploy both services afterwards. Where each value comes from:
+   and the signing secret too, plus `SLACK_CLIENT_SECRET`, `AMPLIFIER_TOKEN_KEY`,
+   `AMPLIFIER_REPOST_CHANNEL`, and `AMPLIFIER_PUBLIC_URL`. Redeploy both services afterwards.
+   Where each value comes from:
 
    - `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` are all on the
      Slack app's **Basic Information** page, under **App Credentials**. The secret and the
      signing secret are hidden until you click **Show**. The client id and the signing
      secret go in both groups, with the same value in each.
+   - `AMPLIFIER_TOKEN_KEY` is the output of `openssl rand -base64 32`. Keep the same value
+     across deploys.
    - `AMPLIFIER_REPOST_CHANNEL` is the channel reposts go to, which you pick. It is not
      the channel the notes are posted in. Use the channel's name or its id. The id is on
      the channel's **About** tab in Slack.
@@ -380,13 +383,17 @@ host.
    appear in the repost channel under your own name.
 
 Slack does not check the Request URL when you save it, so a wrong URL shows up only on the
-first click. Four failures to tell apart:
+first click. Find the symptom in this list:
 
 - Slack shows a warning in the channel and nothing else happens. The receiver did not
   answer 200 within three seconds. Check that it is deployed and that the Request URL has
   no typo.
 - The click is answered with "Ask the amplifier owner to set..." The Workflow service is
-  missing `SLACK_CLIENT_ID`, `SLACK_SIGNING_SECRET`, or `AMPLIFIER_PUBLIC_URL`.
+  missing `SLACK_CLIENT_ID`, `SLACK_SIGNING_SECRET`, or `AMPLIFIER_PUBLIC_URL`. If the message
+  names `AMPLIFIER_TOKEN_KEY`, that variable is missing or is not 32 bytes of base64.
+- Everybody gets the authorize link again, and the Workflow log says
+  `Could not decrypt the stored Slack token`. The value of `AMPLIFIER_TOKEN_KEY` changed. Put
+  the old value back, or let each person authorize again.
 - The authorize link ends on Slack's `bad_redirect_uri` page. The redirect URL in step 2
   does not match `AMPLIFIER_PUBLIC_URL` exactly.
 - The repost lands and the "Reposted by" reply appears, but the source note gets no check

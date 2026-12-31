@@ -13,6 +13,8 @@ import { channelMention } from "../slack/mrkdwn.js";
 import { postNote } from "../slack/postNote.js";
 import { respondEphemeral, type ResponseFetch } from "../slack/respond.js";
 import { postReplies } from "../slack/thread.js";
+import { tokenKey } from "../slack/tokenCipher.js";
+import { readUserToken, type TokenStore } from "../slack/userTokens.js";
 import { claimNote, isRepostClaimed } from "./repostClaim.js";
 import { repostedKey } from "./reposted.js";
 import { releaseClaim, runToken } from "./seen.js";
@@ -57,6 +59,8 @@ export interface RepostDeps {
   /** Used for the `response_url` posts, which are not Slack API calls. */
   fetchImpl?: ResponseFetch;
   now?: () => Date;
+  /** Where the clicker's user token is stored. */
+  kv?: TokenStore;
 }
 
 /**
@@ -135,8 +139,17 @@ export async function repostImpl(
   const { value: reposted } = await ctx.run(kvGet, { key: repostedKey(input.noteKey) });
   if (reposted !== null) return alreadyReposted();
 
-  const { value: userToken } = await ctx.run(kvGet, { key: userTokenKey(input.userId) });
-  if (userToken === null) {
+  // Checked before the authorize link, because no token can be stored without the key.
+  try {
+    tokenKey(env);
+  } catch (err) {
+    log.error("[amplifier] Reposting is not set up.", err);
+    await reply("Reposting is not set up. Ask the amplifier owner to set AMPLIFIER_TOKEN_KEY.");
+    return { reposted: false, reason: "no-authorize-link" };
+  }
+
+  // Only checks that a token exists. `postNote` reads the token it posts with.
+  if ((await readUserToken(input.userId, env, deps.kv)) === null) {
     return {
       reposted: false,
       reason: await sendAuthorizeLink(input, config.slackClientId, env, nowMs, reply),
@@ -177,7 +190,7 @@ export async function repostImpl(
 
   let threadTs: string | undefined;
   try {
-    ({ ts: threadTs } = await ctx.run(postNote, { ...parent, userToken }));
+    ({ ts: threadTs } = await ctx.run(postNote, { ...parent, asUserId: input.userId }));
   } catch (err) {
     const code = slackErrorCode(err);
     if (code === "not_in_channel") {
@@ -223,7 +236,7 @@ export async function repostImpl(
 
   await postReplies(
     ctx,
-    replies.map((r) => ({ ...r, userToken })),
+    replies.map((r) => ({ ...r, asUserId: input.userId })),
     threadTs,
     (err) => log.error("[amplifier] A reposted thread is missing one of its links.", err),
   );

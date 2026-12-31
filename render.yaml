@@ -34,7 +34,7 @@ projects:
             name: amplifier-kv
             plan: starter
             region: oregon
-            # noeviction, because the announced markers and the stored Slack
+            # noeviction, because the announced markers and the encrypted Slack
             # user tokens both have to survive memory pressure. An evicted
             # marker re-posts a note; an evicted token costs one re-authorize.
             maxmemoryPolicy: noeviction
@@ -66,6 +66,9 @@ projects:
           # API. A key is workspace-wide and a slug is deploy-specific, and
           # `sync: false` is ignored inside an env var group, so both are added
           # by hand. docs/deployment.md, step 4, lists them.
+          #
+          # AMPLIFIER_TOKEN_KEY encrypts the stored Slack user tokens. Add it by
+          # hand too. Only the Workflow service needs it.
           - name: amplifier-workflow
             envVars:
               - key: AMPLIFIER_SUMMARY_MODEL

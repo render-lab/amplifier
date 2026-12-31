@@ -18,21 +18,28 @@ export interface TaskCall {
 }
 
 /**
- * A TaskContext whose `run` dispatches by task name to `handlers`, and the
- * calls it made in order.
+ * A TaskContext whose `run` dispatches by task name to `handlers`, with the
+ * calls it made and the results the handlers returned, both in order.
  *
  * An unhandled task name throws, so a test that chains something it did not
  * stub fails loudly instead of reading `undefined`.
  */
-export function taskCtx(handlers: TaskHandlers): { ctx: TaskContext; calls: TaskCall[] } {
+export function taskCtx(handlers: TaskHandlers): {
+  ctx: TaskContext;
+  calls: TaskCall[];
+  results: unknown[];
+} {
   const calls: TaskCall[] = [];
+  const results: unknown[] = [];
   const ctx = fakeCtx({
     run: (async (t: TaskDefinition<any, any>, input: any) => {
       calls.push({ name: t.name, input });
       const handler = handlers[t.name];
       if (!handler) throw new Error(`unexpected task ${t.name}`);
-      return handler(input);
+      const result = await handler(input);
+      results.push(result);
+      return result;
     }) as any,
   });
-  return { ctx, calls };
+  return { ctx, calls, results };
 }
