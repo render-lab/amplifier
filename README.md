@@ -83,6 +83,8 @@ Dedupe is per draft, not per note, so a LinkedIn post that arrives after its Twi
 
 Delivery is at least once. The announced marker is written after Slack accepts the parent, so a run that dies in the gap between the two loses its lock within 5 minutes and the next run posts the same note again. The design accepts a duplicate note so that no note is lost.
 
+If the write of the announced marker fails, the run posts the replies and then tries the write again. If the second write also fails, the run keeps the 5-minute lock. A run that starts after the lock expires can post the note again.
+
 Every network call runs as a Render Tasks task, with its own retry policy. [docs/tasks.md](docs/tasks.md) lists which task comes from which package, and which ones amplifier defines itself.
 
 ## Local development

@@ -67,10 +67,10 @@ export async function announcedDraftIds(
  * Why a group was not claimed.
  *
  * `announced` means an earlier run finished announcing that draft while this
- * run was reading the markers. `in-flight` means another run holds the lock and
- * is announcing that draft right now. Both mean this run must not post the
- * group, and both leave every unannounced draft in it without a marker, so the
- * next run regroups what is left and announces it.
+ * run was reading the markers. `in-flight` means another run holds the lock,
+ * because it is announcing that draft or could not save its marker. Both mean
+ * this run must not post the group, and both leave every unannounced draft in it
+ * without a marker, so a later run regroups what is left and announces it.
  */
 export interface ClaimRefusal {
   reason: "announced" | "in-flight";
@@ -127,9 +127,9 @@ export async function claimGroup(
  * marker is separate from the in-flight lock, so a lock left behind by a
  * crashed run never reads as a completed announcement.
  *
- * One `kv.set` per draft, so a failure leaves some drafts marked and some not.
- * The caller releases the locks and the next run announces the unmarked drafts
- * as their own group.
+ * One `kv.set` per draft, so a failure can leave some drafts marked and some not.
+ * The caller tries again. If that fails too, it keeps the locks, and a run after
+ * they expire can announce the unmarked drafts again.
  */
 export async function markAnnounced(
   ctx: TaskContext,
