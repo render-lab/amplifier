@@ -12,15 +12,15 @@ exact peer dependency: one physical copy means every task registers into the sam
 
 ## What amplifier takes from each package
 
-| Package                       | Version        | What amplifier uses it for                                                                                                                                                             |
-| ----------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@render-lab/tasks-render-kv` | 0.3.0          | `get`, `set`, `deleteKeys`, `lock`, `unlock`. `src/amplifier/seen.ts` builds the announced markers and the in-flight locks from them. `src/slack/userTokens.ts` uses `defaultDeps.kv`. |
-| `@render-lab/tasks-slack`     | 0.3.0          | `postMessageImpl`, `webApiPort`, `addReaction`, and `SLACK_RETRY`. `src/slack/postNote.ts` wraps the first three.                                                                      |
-| `@render-lab/tasks-llm`       | 0.8.1          | `complete`, called in `src/summary/summarize.ts` for the note's lead line.                                                                                                             |
-| `@render-lab/tasks-core`      | 0.3.0          | `createHttpClient`, which backs the Typefully port in `src/typefully/client.ts` and the Notion port in `src/notion/client.ts`. Defines no tasks.                                       |
-| `@render-lab/triggers`        | 0.2.0          | `createDispatchServer`, `renderDispatcher`, and the `WebhookAdapter` contract, which are the whole `amplifier-webhook` service.                                                        |
-| `hono` + `@hono/node-server`  | 4.13.5 / 2.1.1 | The Slack routes mount on the Hono app `createDispatchServer` returns, and the receiver serves it itself. Pinned to the versions `@render-lab/triggers` resolves.                      |
-| `@render-lab/test-utils`      | 0.1.0          | `fakeCtx` for the tests and `localCtx` for `pnpm local:run`.                                                                                                                           |
+| Package                       | Version          | What amplifier uses it for                                                                                                                                                             |
+| ----------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@render-lab/tasks-render-kv` | 0.3.2            | `get`, `set`, `deleteKeys`, `lock`, `unlock`. `src/amplifier/seen.ts` builds the announced markers and the in-flight locks from them. `src/slack/userTokens.ts` uses `defaultDeps.kv`. |
+| `@render-lab/tasks-slack`     | 0.3.0            | `postMessageImpl`, `webApiPort`, `addReaction`, and `SLACK_RETRY`. `src/slack/postNote.ts` wraps the first three.                                                                      |
+| `@render-lab/tasks-llm`       | 0.8.4            | `complete`, called in `src/summary/summarize.ts` for the note's lead line.                                                                                                             |
+| `@render-lab/tasks-core`      | 0.3.1            | `createHttpClient`, which backs the Typefully port in `src/typefully/client.ts` and the Notion port in `src/notion/client.ts`. Defines no tasks.                                       |
+| `@render-lab/triggers`        | 0.2.0            | `createDispatchServer`, `renderDispatcher`, and the `WebhookAdapter` contract, which are the whole `amplifier-webhook` service.                                                        |
+| `hono` + `@hono/node-server`  | 4.13.23 / 2.1.11 | The Slack routes mount on the Hono app `createDispatchServer` returns, and the receiver serves it itself. Pinned to the versions `@render-lab/triggers` resolves.                      |
+| `@render-lab/test-utils`      | 0.1.1            | `fakeCtx` for the tests and `localCtx` for `pnpm local:run`.                                                                                                                           |
 
 ## Amplifier's own tasks
 

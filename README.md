@@ -9,8 +9,8 @@ It reads published drafts from Typefully, which is where the Render Twitter and 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/render-lab/amplifier)
 
 The button applies `render.yaml`, which covers the webhook receiver, the Key Value instance,
-and the env groups. It does not create the Workflow service, because Blueprints do not support
-Workflows yet. Read [Deployment](docs/deployment.md) first; the button is step 5.
+and the env groups. This Blueprint does not define the Workflow service, so you create that
+service separately. Read [Deployment](docs/deployment.md) first; the button is step 5.
 
 ## How it works
 
@@ -391,14 +391,14 @@ A manual run takes a permalink as `url` instead, or the draft id as `draftId`.
 | `AMPLIFIER_PING_OWNERS`          | see Notes                   | —     | Whether an announcement also DMs the launch's owners. On when `NOTION_TOKEN` and `NOTION_DATABASE_ID` are both set, off otherwise. Set it to `false` to turn the DMs off, or `true` to force them on.                                                |
 | `AMPLIFIER_REMINDER_MINUTES`     | `30`                        | 0–35  | How long after a note amplifier reminds the channel that nobody reposted it. `0` turns reminders off. The maximum is the timeout on `amplifier.remindRepost`, which spends the delay as a sleep. See [Repost reminders](#repost-reminders).          |
 | `AMPLIFIER_REMINDER_TEXT`        | see below                   | —     | The reminder's wording. `{channel}` in it is replaced with `AMPLIFIER_REPOST_CHANNEL`.                                                                                                                                                               |
-| `RENDER_API_KEY`                 | —                           | —     | Required for reminders. Starts the reminder's own run. The same key the receiver has.                                                                                                                                                                |
+| `RENDER_API_KEY`                 | —                           | —     | Required for reminders. Starts the reminder's own run. The same key the receiver has, with the same two permissions.                                                                                                                                 |
 | `WORKFLOW_SLUG`                  | —                           | —     | Required for reminders. The Workflow service's own slug, which it starts the reminder run against.                                                                                                                                                   |
 | `AMPLIFIER_REPOST_CHANNEL`       | —                           | —     | Channel the Repost button posts to. Unset means no button and no stored note. Also required for reminders. See [Reposting](#reposting).                                                                                                              |
 | `AMPLIFIER_REPOST_EMOJI`         | `white_check_mark`          | —     | Reaction added to a note that has been reposted. Must be an emoji the workspace has, or `reactions.add` answers `invalid_name`.                                                                                                                      |
 | `SLACK_CLIENT_ID`                | —                           | —     | Needed for the user-token exchange. Slack app, Basic Information.                                                                                                                                                                                    |
 | `SLACK_CLIENT_SECRET`            | —                           | —     | Needed for the user-token exchange. Read only by `amplifier.saveUserToken`, so it never reaches the receiver.                                                                                                                                        |
 | `SLACK_SIGNING_SECRET`           | —                           | —     | Signs the authorize link's `state`. Must be the same value the receiver has, or the receiver rejects the link.                                                                                                                                       |
-| `AMPLIFIER_TOKEN_KEY`            | —                           | —     | Required for the Repost button. Encrypts the stored user tokens. 32 bytes of base64, made with `openssl rand -base64 32`. A new key makes everybody authorize again.                                                                                 |
+| `AMPLIFIER_TOKEN_KEY`            | —                           | —     | Required for the Repost button. Encrypts the stored user tokens. 32 bytes of base64. `render.yaml` generates it; for a local run, use `openssl rand -base64 32`. A new key makes everybody authorize again.                                          |
 | `AMPLIFIER_PUBLIC_URL`           | —                           | —     | The receiver's base URL, such as `https://amplifier-webhook.onrender.com`. Required for the Repost button, because the Workflow service has no `RENDER_EXTERNAL_URL` of its own.                                                                     |
 
 A numeric variable set to a fraction, to something non-numeric, or to a value outside
@@ -413,7 +413,7 @@ Default ping ask: "Please click the Repost button in this thread"
 
 Default reminder text: "This post still needs to be shared in #{channel}. The first hour matters most, so can the owner or another team member share it?"
 
-Every variable above reaches the Workflow service through the `amplifier-workflow` env group, so set them there rather than on the service. You add most of them to the group by hand, in [deployment step 4](docs/deployment.md). `AMPLIFIER_SUMMARY_MODEL`, `AMPLIFIER_REPOST_EMOJI`, `NOTION_TYPEFULLY_PROPERTY` and `NOTION_OWNERS_PROPERTY` have literal values in `render.yaml`, so a Blueprint apply resets a Dashboard override of any of those four.
+Every variable above reaches the Workflow service through the `amplifier-workflow` env group, so set them there rather than on the service. You add most of them to the group by hand, in [deployment step 4](docs/deployment.md). `AMPLIFIER_SUMMARY_MODEL`, `AMPLIFIER_REPOST_EMOJI`, `NOTION_TYPEFULLY_PROPERTY` and `NOTION_OWNERS_PROPERTY` have literal values in `render.yaml`, so a Blueprint apply resets a Dashboard override of any of those four. Render generates `AMPLIFIER_TOKEN_KEY` on the first apply and keeps a value that is already in the group.
 
 ### Webhook receiver
 
@@ -421,7 +421,7 @@ The table above covers the Workflow service. These variables belong to the `ampl
 
 | Variable                   | Default               | Range | Notes                                                                                                                                             |
 | -------------------------- | --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RENDER_API_KEY`           | —                     | —     | Required. Authenticates the dispatch call to the Render API.                                                                                      |
+| `RENDER_API_KEY`           | —                     | —     | Required. Starts runs and reads their results. Needs **Workflows > Read** and **Run workflow tasks > Run**, and no other permission.              |
 | `WORKFLOW_SLUG`            | —                     | —     | Required. Set by hand in the Dashboard to the Workflow service's slug, `amplifier` for the Render team. The receiver refuses to start without it. |
 | `TYPEFULLY_WEBHOOK_SECRET` | —                     | —     | Required. The signing secret from Typefully, Settings > API. Unset means every delivery gets a 401.                                               |
 | `SLACK_SIGNING_SECRET`     | —                     | —     | Verifies Repost clicks and signs the OAuth `state`. Unset means every Slack request gets a 401.                                                   |

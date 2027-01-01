@@ -1,8 +1,8 @@
 # Blueprint for the amplifier trigger layer: the web service that receives
 # Typefully webhook deliveries and starts workflow runs, plus the Key Value
 # instance that records which posts have been announced and which launch pages
-# have been pinged. The Workflow service itself is created separately because
-# Blueprints don't support Workflows yet.
+# have been pinged. This Blueprint does not define the Workflow service, which is
+# created separately.
 #
 # Order: create the Slack app, create the Workflow service, create the two env
 # groups by hand with their values, apply this Blueprint, point the Slack app at
@@ -63,18 +63,22 @@ projects:
           #
           # RENDER_API_KEY and WORKFLOW_SLUG belong in this group too, because
           # the announce path starts the repost reminder's run through the Render
-          # API. A key is workspace-wide and a slug is deploy-specific, and
+          # API. A key is a secret and a slug is deploy-specific, and
           # `sync: false` is ignored inside an env var group, so both are added
-          # by hand. docs/deployment.md, step 4, lists them.
-          #
-          # AMPLIFIER_TOKEN_KEY encrypts the stored Slack user tokens. Add it by
-          # hand too. Only the Workflow service needs it.
+          # by hand. docs/deployment.md, step 4, lists them and the two
+          # permissions the key needs.
           - name: amplifier-workflow
             envVars:
               - key: AMPLIFIER_SUMMARY_MODEL
                 value: anthropic/claude-sonnet-5
               - key: AMPLIFIER_REPOST_EMOJI
                 value: white_check_mark
+              # Encrypts the stored Slack user tokens. Render makes the value on
+              # the first sync and keeps a value that is already in the group. A
+              # new value makes everybody authorize again. Only the Workflow
+              # service needs it.
+              - key: AMPLIFIER_TOKEN_KEY
+                generateValue: true
               # The launch page's two property names. Both are display-level
               # Notion settings rather than secrets, so they carry literal
               # values here.

@@ -1,7 +1,7 @@
 # Deploying Amplifier
 
 `render.yaml` covers the webhook receiver, the Key Value instance, and the env groups. The Workflow
-service is created separately, because Blueprints do not support Workflow services yet. Applying a
+service is created separately, because this Blueprint does not define it. Applying a
 Blueprint and giving a workspace access to a private repo both happen in the Render Dashboard;
 neither has an API or CLI path. Give the workspace that will own the project access to this repo
 first, under Settings > GitHub, because Render cannot clone a private repo until then.
@@ -14,35 +14,40 @@ region Oregon, built from `main`.
 3. Run `render workflows start <slug>/ping --input='[]'` to confirm the task registry loaded, before any secret is set. `ping` takes no arguments, so the input array is empty, and it returns `pong`. If the task list is empty, the build shipped but `dist/main.js` registered nothing, and the deploy logs say why.
 4. Create the two env groups in the Dashboard, under Env Groups, and add the keys below. Do this before applying the Blueprint. `sync: false` is ignored inside an env var group, so the apply never prompts for these, and a receiver whose `RENDER_API_KEY` is empty exits at startup with `RenderError: API token is required`. A receiver whose `WORKFLOW_SLUG` is empty exits the same way, naming the variable.
 
-   | Group                | Key                       | Value                                                  |
-   | -------------------- | ------------------------- | ------------------------------------------------------ |
-   | `amplifier-triggers` | `RENDER_API_KEY`          | A key for the workspace that owns the Workflow service |
-   | `amplifier-triggers` | `WORKFLOW_SLUG`           | The slug from step 2                                   |
-   | `amplifier-triggers` | `SLACK_BOT_TOKEN`         | The `xoxb-` token, for the Edit button                 |
-   | `amplifier-workflow` | `ANTHROPIC_API_KEY`       | An Anthropic API key                                   |
-   | `amplifier-workflow` | `TYPEFULLY_API_KEY`       | Typefully Settings > Integrations                      |
-   | `amplifier-workflow` | `TYPEFULLY_SOCIAL_SET_ID` | `GET /v2/social-sets` lists them                       |
-   | `amplifier-workflow` | `SLACK_BOT_TOKEN`         | See below                                              |
-   | `amplifier-workflow` | `SLACK_CHANNEL`           | The channel the notes go to                            |
-   | `amplifier-workflow` | `NOTION_TOKEN`            | Integration token, for the owner DMs                   |
-   | `amplifier-workflow` | `NOTION_DATABASE_ID`      | The launch database's id, for the owner DMs            |
-   | `amplifier-workflow` | `RENDER_API_KEY`          | The same key, for the repost reminder's own run        |
-   | `amplifier-workflow` | `WORKFLOW_SLUG`           | The slug from step 2, for the same reason              |
+   | Group                | Key                       | Value                                           |
+   | -------------------- | ------------------------- | ----------------------------------------------- |
+   | `amplifier-triggers` | `RENDER_API_KEY`          | A key with the two permissions below            |
+   | `amplifier-triggers` | `WORKFLOW_SLUG`           | The slug from step 2                            |
+   | `amplifier-triggers` | `SLACK_BOT_TOKEN`         | The `xoxb-` token, for the Edit button          |
+   | `amplifier-workflow` | `ANTHROPIC_API_KEY`       | An Anthropic API key                            |
+   | `amplifier-workflow` | `TYPEFULLY_API_KEY`       | Typefully Settings > Integrations               |
+   | `amplifier-workflow` | `TYPEFULLY_SOCIAL_SET_ID` | `GET /v2/social-sets` lists them                |
+   | `amplifier-workflow` | `SLACK_BOT_TOKEN`         | See below                                       |
+   | `amplifier-workflow` | `SLACK_CHANNEL`           | The channel the notes go to                     |
+   | `amplifier-workflow` | `NOTION_TOKEN`            | Integration token, for the owner DMs            |
+   | `amplifier-workflow` | `NOTION_DATABASE_ID`      | The launch database's id, for the owner DMs     |
+   | `amplifier-workflow` | `RENDER_API_KEY`          | The same key, for the repost reminder's own run |
+   | `amplifier-workflow` | `WORKFLOW_SLUG`           | The slug from step 2, for the same reason       |
 
-   For Slack, add `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`. Both are required. To turn the Repost button on, also add `AMPLIFIER_REPOST_CHANNEL`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `AMPLIFIER_TOKEN_KEY` to `amplifier-workflow`, and `SLACK_CLIENT_ID` and `SLACK_SIGNING_SECRET` to `amplifier-triggers`. The three `SLACK_` values are on the app's Basic Information page. Make `AMPLIFIER_TOKEN_KEY` with `openssl rand -base64 32`. It encrypts the stored user tokens, and only the Workflow service needs it. If you change the key, everybody must authorize again. `AMPLIFIER_PUBLIC_URL` comes later, in step 6, because it is the receiver's own URL. The Edit button also needs `SLACK_BOT_TOKEN` in `amplifier-triggers`, because the receiver opens the edit box itself. See [Reposting](../README.md#reposting) and [Editing a note](../README.md#editing-a-note).
+   For Slack, add `SLACK_BOT_TOKEN` and `SLACK_CHANNEL`. Both are required. To turn the Repost button on, also add `AMPLIFIER_REPOST_CHANNEL`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` to `amplifier-workflow`, and `SLACK_CLIENT_ID` and `SLACK_SIGNING_SECRET` to `amplifier-triggers`. The three `SLACK_` values are on the app's Basic Information page. Leave `AMPLIFIER_TOKEN_KEY` out, because the apply generates it in `amplifier-workflow`. It encrypts the stored user tokens, and only the Workflow service needs it. If you change the key, everybody must authorize again. `AMPLIFIER_PUBLIC_URL` comes later, in step 6, because it is the receiver's own URL. The Edit button also needs `SLACK_BOT_TOKEN` in `amplifier-triggers`, because the receiver opens the edit box itself. See [Reposting](../README.md#reposting) and [Editing a note](../README.md#editing-a-note).
 
    `NOTION_TOKEN` and `NOTION_DATABASE_ID` are only needed for the owner DMs; leave them out if you only want the announce path. See [Pinging a launch's owners](../README.md#pinging-a-launchs-owners).
 
    `RENDER_API_KEY` and `WORKFLOW_SLUG` appear twice, once per group. The receiver uses them to start a run from a webhook delivery, and the Workflow service uses them to start the repost reminder's own run. Leave them out of `amplifier-workflow` if you do not want reminders; a run then logs that it skipped the dispatch and the note gets no reminder. See [Repost reminders](../README.md#repost-reminders).
 
-   Both services hold a key that can do anything in the workspace, because Render API keys are not scoped to one service. Amplifier only ever starts a run on its own workflow slug. Issue the key from a Render account with access to this workspace alone, and rotate it in both groups together.
+   Create the `RENDER_API_KEY` in the workspace that owns the Workflow service, and grant it two [permissions](https://render.com/docs/api-keys#permissions) only:
 
-   `TYPEFULLY_WEBHOOK_SECRET` belongs in `amplifier-triggers` too, but Typefully does not show it until step 11, so leave it out for now. Leave `AMPLIFIER_SUMMARY_MODEL` out as well; `render.yaml` gives it a literal value and the apply adds it to `amplifier-workflow`. `REDIS_URL` comes later, in step 9, because `amplifier-kv` does not exist yet. Nothing here can use `generateValue`; every value is one you paste in.
+   - **Workflows > Read**. The receiver waits for the result of `amplifier.saveUserToken` when a person authorizes.
+   - **Run workflow tasks > Run**. Both services start runs.
+
+   The permissions apply to every workflow in the workspace, so the key can also start and read runs of other workflows there. Keep it secret, and rotate it in both groups together. A classic key, made before Render had scoped keys, has all the permissions of its owner in every workspace they belong to. Replace it with a scoped key.
+
+   `TYPEFULLY_WEBHOOK_SECRET` belongs in `amplifier-triggers` too, but Typefully does not show it until step 11, so leave it out for now. Leave `AMPLIFIER_SUMMARY_MODEL` out as well; `render.yaml` gives it a literal value and the apply adds it to `amplifier-workflow`. `REDIS_URL` comes later, in step 9, because `amplifier-kv` does not exist yet. You paste in every value in the table.
 
 5. Apply `render.yaml`, with the Deploy to Render button above or from the Dashboard, to create the `amplifier-webhook` service and the Key Value instance, and to link `amplifier-triggers` to the receiver. The apply asks for no values, because step 4 set them all.
 6. Point the Slack app at the receiver, now that it has a hostname, following [Interactivity and the OAuth redirect](#interactivity-and-the-oauth-redirect). It sets the two Slack URLs and adds `AMPLIFIER_PUBLIC_URL` to `amplifier-workflow`. Skip this step if you are not using the Repost button.
 7. Confirm `amplifier-kv` landed in region Oregon. `render.yaml` names Oregon, so it should. The Workflow service reaches it over the private network as long as both are in Oregon in the same workspace; the project and the environment do not have to match.
-8. On the Workflow service, link the `amplifier-workflow` env group. The group holds every variable the Workflow service reads, and it is linked in the Dashboard because Blueprints do not support Workflow services, so `render.yaml` cannot reference it.
+8. On the Workflow service, link the `amplifier-workflow` env group. The group holds every variable the Workflow service reads, and it is linked in the Dashboard because this Blueprint does not define the Workflow service.
 9. Add `REDIS_URL` to `amplifier-workflow`, set to the `amplifier-kv` internal connection string from its Dashboard page. Do not copy the value from `.env` or `.env.example`; those hold `redis://localhost:6379` for local dev, and on Render nothing listens there. A run using it fails every Key Value task with repeated `[ioredis] Unhandled error event: AggregateError [ECONNREFUSED]` and `Reached the max retries per request limit (which is 20)`.
 10. Confirm the link took: the Workflow service's environment page lists `AMPLIFIER_SUMMARY_MODEL` with the value `anthropic/claude-sonnet-5` from the group. If it does not, the group exists but is not linked, and every note will carry `This note has no automatic summary.`
 11. Register the receiver in Typefully, following [Registering the Typefully webhook](#registering-the-typefully-webhook) below.
@@ -370,8 +375,8 @@ host.
      Slack app's **Basic Information** page, under **App Credentials**. The secret and the
      signing secret are hidden until you click **Show**. The client id and the signing
      secret go in both groups, with the same value in each.
-   - `AMPLIFIER_TOKEN_KEY` is the output of `openssl rand -base64 32`. Keep the same value
-     across deploys.
+   - `AMPLIFIER_TOKEN_KEY` is already in the group, because the Blueprint apply generates it.
+     If it is missing, add the output of `openssl rand -base64 32`. Do not change it afterwards.
    - `AMPLIFIER_REPOST_CHANNEL` is the channel reposts go to, which you pick. It is not
      the channel the notes are posted in. Use the channel's name or its id. The id is on
      the channel's **About** tab in Slack.
