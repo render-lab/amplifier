@@ -1,10 +1,9 @@
 # Deploying Amplifier
 
 `render.yaml` covers the webhook receiver, the Key Value instance, and the env groups. The Workflow
-service is created separately, because this Blueprint does not define it. Applying a
-Blueprint and giving a workspace access to a private repo both happen in the Render Dashboard;
-neither has an API or CLI path. Give the workspace that will own the project access to this repo
-first, under Settings > GitHub, because Render cannot clone a private repo until then.
+service is created separately, because this Blueprint does not define it. If your copy of the repo is
+private, first give the workspace that will own the project access to it, under Settings > GitHub.
+Render cannot clone a private repo until then.
 
 For the Render team, the workspace is Render-DX and steps 2 and 3 are done: workflow `amplifier`,
 region Oregon, built from `main`.
@@ -42,9 +41,9 @@ region Oregon, built from `main`.
 
    The permissions apply to every workflow in the workspace, so the key can also start and read runs of other workflows there. Keep it secret, and rotate it in both groups together. A classic key, made before Render had scoped keys, has all the permissions of its owner in every workspace they belong to. Replace it with a scoped key.
 
-   `TYPEFULLY_WEBHOOK_SECRET` belongs in `amplifier-triggers` too, but Typefully does not show it until step 11, so leave it out for now. Leave `AMPLIFIER_SUMMARY_MODEL` out as well; `render.yaml` gives it a literal value and the apply adds it to `amplifier-workflow`. `REDIS_URL` comes later, in step 9, because `amplifier-kv` does not exist yet. You paste in every value in the table.
+   `TYPEFULLY_WEBHOOK_SECRET` belongs in `amplifier-triggers` too, but Typefully does not show it until step 11, so leave it out for now. Leave `AMPLIFIER_SUMMARY_MODEL` out as well; `render.yaml` gives it a literal value and the apply adds it to `amplifier-workflow`. `REDIS_URL` comes later, in step 9, because `amplifier-kv` does not exist yet. You paste in every value in the table. If you have no Notion integration yet, add the two Notion values in step 14.
 
-5. Apply `render.yaml`, with the Deploy to Render button above or from the Dashboard, to create the `amplifier-webhook` service and the Key Value instance, and to link `amplifier-triggers` to the receiver. The apply asks for no values, because step 4 set them all.
+5. Apply `render.yaml`, with the Deploy to Render button above or from the Dashboard, to create the `amplifier-webhook` service and the Key Value instance, and to link `amplifier-triggers` to the receiver. The apply asks for no values. It generates `AMPLIFIER_TOKEN_KEY` in `amplifier-workflow`, and step 4 set the secrets that have to exist first.
 6. Point the Slack app at the receiver, now that it has a hostname, following [Interactivity and the OAuth redirect](#interactivity-and-the-oauth-redirect). It sets the two Slack URLs and adds `AMPLIFIER_PUBLIC_URL` to `amplifier-workflow`. Skip this step if you are not using the Repost button.
 7. Confirm `amplifier-kv` landed in region Oregon. `render.yaml` names Oregon, so it should. The Workflow service reaches it over the private network as long as both are in Oregon in the same workspace; the project and the environment do not have to match.
 8. On the Workflow service, link the `amplifier-workflow` env group. The group holds every variable the Workflow service reads, and it is linked in the Dashboard because this Blueprint does not define the Workflow service.

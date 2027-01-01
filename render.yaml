@@ -46,8 +46,8 @@ projects:
         envVarGroups:
           # Both groups are created by hand, with their values, before this
           # Blueprint is applied. `sync: false` is ignored inside an env var
-          # group, so a group cannot prompt for a value and cannot carry a secret
-          # from this file. docs/deployment.md, step 4, lists the keys to add.
+          # group, so a group cannot prompt for a value. This file holds no secret
+          # values. docs/deployment.md, step 4, lists the keys to add.
           #
           # DISPATCH_TOKEN is deliberately absent. It gates POST /tasks/:task,
           # which nothing in amplifier uses, and leaving it unset makes that route
