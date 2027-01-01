@@ -124,7 +124,12 @@ export async function announceGroups(
         threadTs = posted.ts;
         noteChannel = posted.channel;
         if (delivered) {
-          marked = await tryMarkAnnounced(ctx, group.draftIds, config.seenTtlSeconds);
+          marked = await tryMarkAnnounced(
+            ctx,
+            group.draftIds,
+            config.seenTtlSeconds,
+            "The run tries again after the replies.",
+          );
         }
       } catch (err) {
         await releaseGroup(ctx, claims);
@@ -149,7 +154,12 @@ export async function announceGroups(
         }
         await scheduleReminder(config, noteChannel ?? parent.channel, threadTs, key, opts.startRun);
         if (!marked) {
-          marked = await tryMarkAnnounced(ctx, group.draftIds, config.seenTtlSeconds);
+          marked = await tryMarkAnnounced(
+            ctx,
+            group.draftIds,
+            config.seenTtlSeconds,
+            "The run keeps the lock, so the note can be posted again after the lock expires.",
+          );
         }
       }
     }
@@ -249,17 +259,22 @@ async function postLinkReplies(
  * Write the announced markers, and report whether the write succeeded.
  *
  * A failure is logged rather than thrown, because the note is already in the channel.
+ * `onFailure` ends the log line with what the run does next.
  */
 async function tryMarkAnnounced(
   ctx: TaskContext,
   draftIds: string[],
   ttlSeconds: number,
+  onFailure: string,
 ): Promise<boolean> {
   try {
     await markAnnounced(ctx, draftIds, ttlSeconds);
     return true;
   } catch (err) {
-    log.error(`[amplifier] Could not save the announced marker for ${draftIds.join(", ")}.`, err);
+    log.error(
+      `[amplifier] Could not save the announced marker for ${draftIds.join(", ")}. ${onFailure}`,
+      err,
+    );
     return false;
   }
 }

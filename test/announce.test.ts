@@ -123,6 +123,9 @@ describe("announceGroups, the lock and the announced marker", () => {
       expect(posted(calls)).toHaveLength(3);
       expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
       expect(error.mock.calls[0]?.[0]).toMatch(/Could not save the announced marker for 1/);
+      const kept = error.mock.calls.filter(([line]) => String(line).includes("keeps the lock"));
+      expect(kept).toHaveLength(1);
+      expect(kept[0]?.[0]).toMatch(/can be posted again after the lock expires/);
     } finally {
       error.mockRestore();
     }
@@ -135,6 +138,8 @@ describe("announceGroups, the lock and the announced marker", () => {
       await announceGroups(ctx, crossPost, loadConfig({}, env), "run-1");
       const writes = calls.filter((c) => c.name === "kv.set" && c.input.key === "amplifier:seen:1");
       expect(writes).toHaveLength(2);
+      const lastReply = calls.map((c) => c.name).lastIndexOf("amplifier.postNote");
+      expect(calls.lastIndexOf(writes[1]!)).toBeGreaterThan(lastReply);
       expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
     } finally {
       error.mockRestore();
