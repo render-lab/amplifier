@@ -10,7 +10,7 @@ It reads published drafts from Typefully, which is where the Render Twitter and 
 
 The button applies `render.yaml`, which covers the Workflow service, the webhook receiver, the Key
 Value instance, and the shared env group. Read [Deployment](docs/deployment.md) first; the button
-is step 3.
+is step 2.
 
 ## How it works
 
@@ -410,13 +410,13 @@ Default ping ask: "Please click the Repost button in this thread"
 
 Default reminder text: "This post still needs to be shared in #{channel}. The first hour matters most, so can the owner or another team member share it?"
 
-On Render, `RENDER_API_KEY`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` and `SLACK_CLIENT_ID` come from the `amplifier-shared` env group, because both services read them. Set every other variable above on the `amplifier` Workflow service. A value on the service takes precedence over one from the group.
+On Render, `RENDER_API_KEY`, `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` come from the `amplifier-shared` env group, because both services read them. Set every other variable above on the `amplifier` Workflow service. A value on the service takes precedence over one from the group.
 
 `render.yaml` marks the values you supply with `sync: false`. Render asks for them on the first Blueprint apply only, so add them by hand on an existing deployment. `AMPLIFIER_SUMMARY_MODEL`, `AMPLIFIER_REPOST_EMOJI`, `NOTION_TYPEFULLY_PROPERTY` and `NOTION_OWNERS_PROPERTY` have literal values in `render.yaml`, so a Blueprint sync resets a Dashboard override of any of those four.
 
 ### Webhook receiver
 
-The table above covers the Workflow service. The `amplifier-webhook` service reads the variables below. The same four come from `amplifier-shared`. `TYPEFULLY_WEBHOOK_SECRET` is set on the service itself.
+The table above covers the Workflow service. The `amplifier-webhook` service reads the variables below. The same three come from `amplifier-shared`. `TYPEFULLY_WEBHOOK_SECRET` is set on the service itself.
 
 | Variable                   | Default               | Range | Notes                                                                                                                                |
 | -------------------------- | --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -424,7 +424,6 @@ The table above covers the Workflow service. The `amplifier-webhook` service rea
 | `WORKFLOW_SLUG`            | —                     | —     | Required. `render.yaml` sets it to the Workflow service's slug. The receiver refuses to start without it.                            |
 | `TYPEFULLY_WEBHOOK_SECRET` | —                     | —     | Required. The signing secret from Typefully, Settings > API. Unset means every delivery gets a 401.                                  |
 | `SLACK_SIGNING_SECRET`     | —                     | —     | Verifies Repost clicks and signs the OAuth `state`. Unset means every Slack request gets a 401.                                      |
-| `SLACK_CLIENT_ID`          | —                     | —     | Builds the authorize link. The client secret does not belong here.                                                                   |
 | `SLACK_BOT_TOKEN`          | —                     | —     | Required for the Edit button. The receiver opens the edit box itself, on a `trigger_id` that expires in three seconds.               |
 | `AMPLIFIER_PUBLIC_URL`     | `RENDER_EXTERNAL_URL` | —     | The receiver's own base URL, used to build the OAuth redirect. Only needed locally.                                                  |
 | `PORT`                     | `3000`                | —     | Render sets this. Only needed to run the receiver locally.                                                                           |

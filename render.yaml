@@ -2,9 +2,9 @@
 # service that receives Typefully and Slack requests and starts workflow runs,
 # and the Key Value instance that holds the markers, locks and user tokens.
 #
-# Order: create the Slack app, create the amplifier-shared env group by hand with
-# its four values, apply this Blueprint and fill in the values it asks for, point
-# the Slack app at the receiver (its Interactivity Request URL at
+# Order: create the Slack app, apply this Blueprint and fill in the values it
+# asks for, add the three values to the amplifier-shared env group, point the
+# Slack app at the receiver (its Interactivity Request URL at
 # /slack/interactivity and its OAuth Redirect URL at /slack/oauth/callback), then
 # register the receiver's public URL in Typefully under Settings > API and copy
 # the signing secret into TYPEFULLY_WEBHOOK_SECRET on amplifier-webhook.
@@ -52,6 +52,8 @@ projects:
               - key: TYPEFULLY_SOCIAL_SET_ID
                 sync: false
               - key: SLACK_CHANNEL
+                sync: false
+              - key: SLACK_CLIENT_ID
                 sync: false
               - key: AMPLIFIER_REPOST_CHANNEL
                 sync: false
@@ -112,11 +114,10 @@ projects:
             ipAllowList: []
 
         envVarGroups:
-          # The secrets that both services read: RENDER_API_KEY, SLACK_BOT_TOKEN,
-          # SLACK_SIGNING_SECRET and SLACK_CLIENT_ID. Create the group by hand
-          # with these values before you apply this Blueprint. Render ignores
-          # `sync: false` in an env group, so the four keys cannot be listed
-          # below, and a sync keeps the keys that were added by hand.
+          # The secrets that both services read: RENDER_API_KEY, SLACK_BOT_TOKEN and
+          # SLACK_SIGNING_SECRET. Add the values to the group in the Dashboard.
+          # Render ignores `sync: false` in an env group, so the three keys cannot
+          # be listed below. A sync keeps the keys that were added by hand.
           #
           # The receiver is public. Keep a secret that only the Workflow service
           # reads out of this group.

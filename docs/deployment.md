@@ -9,23 +9,7 @@ For a deployment that still has the `amplifier-triggers` and `amplifier-workflow
 [Moving to the shared env group](#moving-to-the-shared-env-group) instead.
 
 1. Create the Slack app and copy its credentials, following [Slack credentials](#slack-credentials) below.
-2. Create an env group named `amplifier-shared` in the Dashboard, under **Env Groups**, and add these four keys. Do this before you apply the Blueprint. Render ignores `sync: false` in an env group, so the apply does not ask for these values, and a receiver with no `RENDER_API_KEY` exits at startup with `RenderError: API token is required`.
-
-   | Key                    | Value                                       |
-   | ---------------------- | ------------------------------------------- |
-   | `RENDER_API_KEY`       | A key with the two permissions below        |
-   | `SLACK_BOT_TOKEN`      | The `xoxb-` token                           |
-   | `SLACK_SIGNING_SECRET` | From the Slack app's Basic Information page |
-   | `SLACK_CLIENT_ID`      | From the same page                          |
-
-   Create the `RENDER_API_KEY` in the workspace that will own the services, and grant it two [permissions](https://render.com/docs/api-keys#permissions) only:
-
-   - **Workflows > Read**. The receiver waits for the result of `amplifier.saveUserToken` when a person authorizes.
-   - **Run workflow tasks > Run**. Both services start runs.
-
-   The permissions apply to every workflow in the workspace, so the key can also start and read runs of other workflows there. Keep it secret. A classic key, made before Render had scoped keys, has all the permissions of its owner in every workspace they belong to. Replace it with a scoped key.
-
-3. Apply `render.yaml`, with the Deploy to Render button in the README or from the Dashboard. It creates both services and the Key Value instance, and links `amplifier-shared` to both services. Render asks for the values below. It asks only on this first apply, so add a value that you do not have yet to the service itself later.
+2. Apply `render.yaml`, with the Deploy to Render button in the README or from the Dashboard. It creates both services, the Key Value instance, and an empty `amplifier-shared` env group that is linked to both services. Use a workspace that has no `amplifier-shared` group yet. Render asks for the values below. It asks only on this first apply, so add a value that you do not have yet to the service itself later.
 
    | Service             | Key                        | Value                                                       |
    | ------------------- | -------------------------- | ----------------------------------------------------------- |
@@ -34,6 +18,7 @@ For a deployment that still has the `amplifier-triggers` and `amplifier-workflow
    | `amplifier`         | `ANTHROPIC_API_KEY`        | An Anthropic API key                                        |
    | `amplifier`         | `SLACK_CHANNEL`            | The channel the notes go to                                 |
    | `amplifier`         | `WORKFLOW_SLUG`            | `amplifier`. Check it in step 4                             |
+   | `amplifier`         | `SLACK_CLIENT_ID`          | Repost button only. The Slack app's Basic Information page  |
    | `amplifier`         | `SLACK_CLIENT_SECRET`      | Repost button only. The Slack app's Basic Information page  |
    | `amplifier`         | `AMPLIFIER_TOKEN_KEY`      | Repost button only. The output of `openssl rand -base64 32` |
    | `amplifier`         | `AMPLIFIER_REPOST_CHANNEL` | Repost button only. The channel reposts go to               |
@@ -45,6 +30,21 @@ For a deployment that still has the `amplifier-triggers` and `amplifier-workflow
    `AMPLIFIER_TOKEN_KEY` encrypts the stored user tokens. If you change it, everybody must authorize again. See [Reposting](../README.md#reposting), [Repost reminders](../README.md#repost-reminders) and [Pinging a launch's owners](../README.md#pinging-a-launchs-owners).
 
    `render.yaml` sets `REDIS_URL` on the Workflow service and `WORKFLOW_SLUG` on the receiver. Do not copy `REDIS_URL` from `.env`, because that value works only on your own computer.
+
+3. Add these three keys to the `amplifier-shared` env group, in the Dashboard under **Env Groups**. Then redeploy both services. The first deploy of the receiver fails with `RenderError: API token is required`, because the group is empty until you do this step.
+
+   | Key                    | Value                                       |
+   | ---------------------- | ------------------------------------------- |
+   | `RENDER_API_KEY`       | A key with the two permissions below        |
+   | `SLACK_BOT_TOKEN`      | The `xoxb-` token                           |
+   | `SLACK_SIGNING_SECRET` | From the Slack app's Basic Information page |
+
+   Create the `RENDER_API_KEY` in the workspace that will own the services, and grant it two [permissions](https://render.com/docs/api-keys#permissions) only:
+
+   - **Workflows > Read**. The receiver waits for the result of `amplifier.saveUserToken` when a person authorizes.
+   - **Run workflow tasks > Run**. Both services start runs.
+
+   The permissions apply to every workflow in the workspace, so the key can also start and read runs of other workflows there. Keep it secret. A classic key, made before Render had scoped keys, has all the permissions of its owner in every workspace they belong to. Replace it with a scoped key.
 
 4. Copy the Workflow service's slug from its Dashboard page. If it is not `amplifier`, correct `WORKFLOW_SLUG` on that service. Then run `render workflows start <slug>/ping --input='[]'`, which returns `pong`. If the task list is empty, the build shipped but `dist/main.js` registered nothing, and the deploy logs say why.
 5. Point the Slack app at the receiver, now that it has a hostname, following [Interactivity and the OAuth redirect](#interactivity-and-the-oauth-redirect). It sets the two Slack URLs and `AMPLIFIER_PUBLIC_URL`. Skip this step if you are not using the Repost button.
@@ -61,18 +61,19 @@ private network.
 ### Moving to the shared env group
 
 An earlier version of `render.yaml` used the `amplifier-triggers` and `amplifier-workflow` groups, and
-its Workflow service was created by hand. Do steps 1 to 3 before you merge the new `render.yaml`,
+its Workflow service was created by hand. Do steps 1 to 4 before you merge the new `render.yaml`,
 because Render does not ask for `sync: false` values when it syncs an existing Blueprint.
 
-1. Create the `amplifier-shared` env group and copy its four values from the old groups.
-2. On the `amplifier` Workflow service, add each `amplifier` key from the table in step 3 above, with its value from `amplifier-workflow`. Copy `AMPLIFIER_TOKEN_KEY` exactly, or everybody must authorize again. Also copy any other key that you added to that group, except `REDIS_URL`.
-3. On `amplifier-webhook`, add `TYPEFULLY_WEBHOOK_SECRET`, with its value from `amplifier-triggers`.
-4. Merge, and wait for the Blueprint sync. Confirm that it updated the existing `amplifier` Workflow service and did not create a second one.
-5. Confirm that `amplifier-shared` is linked to both services. Then unlink the two old groups and redeploy both services.
-6. Publish a post, click **Repost**, and check that the log of the announce run says `Started amplifier.remindRepost as run`. Then delete the old groups.
+1. Create the `amplifier-shared` env group and copy `RENDER_API_KEY`, `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` into it from `amplifier-triggers`.
+2. On the `amplifier` Workflow service, add each `amplifier` key from the table in step 2 above, with its value from `amplifier-workflow`. Copy `AMPLIFIER_TOKEN_KEY` exactly, or everybody must authorize again. Also copy any other key that you added to that group, except `REDIS_URL` and the three shared keys. A shared key on a service hides the value in `amplifier-shared`, so a later rotation has no effect there.
+3. On `amplifier-webhook`, add `TYPEFULLY_WEBHOOK_SECRET`, with its value from `amplifier-triggers`. Also copy any other key that you added to that group, except `WORKFLOW_SLUG`, `SLACK_CLIENT_ID` and the three shared keys.
+4. Run `render blueprints validate` on the new `render.yaml`. In the plan, `workflows`, `services`, `keyValue` and `envGroups` must be empty. A name in one of these lists means that the sync will create a second resource, so do not merge.
+5. Merge, and wait for the Blueprint sync. Confirm that there is still only one `amplifier` Workflow service. If there is a second one, set `WORKFLOW_SLUG` on `amplifier-webhook` back to `amplifier`, revert the merge, and delete the second service.
+6. Confirm that `amplifier-shared` is linked to both services. Then unlink the two old groups and redeploy both services.
+7. Publish a post, click **Repost**, and check that the log of the announce run says `Started amplifier.remindRepost as run`. Then delete the old groups.
 
 A value on the service takes precedence over a value from a linked group, so the old groups can stay
-linked until step 5.
+linked until step 6.
 
 ### Registering the Typefully webhook
 
@@ -280,8 +281,8 @@ Information > Display Information** after creating the app.
 The two URLs in the manifest point at the `amplifier-webhook` receiver, which does not
 exist until the Blueprint is applied. Deployment step 5 fills them in.
 
-Use these in deployment steps 2 and 3. The first, third and fourth go in the `amplifier-shared` group,
-which both services read. The other two go on the `amplifier` Workflow service:
+Use these in deployment steps 2 and 3. `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` go in the `amplifier-shared`
+group, which both services read. The other three go on the `amplifier` Workflow service:
 
 - **`SLACK_BOT_TOKEN`** is the `xoxb-` token on **OAuth & Permissions**. The Workflow service
   posts the notes with it, and the receiver opens the edit box with it. `/invite` the bot to
@@ -291,7 +292,8 @@ which both services read. The other two go on the `amplifier` Workflow service:
 - **`SLACK_SIGNING_SECRET`** is on **Basic Information**. The receiver verifies Repost clicks,
   Edit clicks and saved edits with it, and `amplifier.repost` signs the authorize link's
   `state` with it.
-- **`SLACK_CLIENT_ID`** is on **Basic Information** too. Both services read it.
+- **`SLACK_CLIENT_ID`** is on **Basic Information** too. `amplifier.repost` builds the
+  authorize link with it.
 - **`SLACK_CLIENT_SECRET`** is on the same page. Do not put it in the shared group, because only
   `amplifier.saveUserToken` reads it.
 
@@ -337,9 +339,9 @@ host.
    OAuth Token** against `SLACK_BOT_TOKEN` in the `amplifier-shared` env group:
    Slack usually returns the same `xoxb-` value, and then there is nothing to change. If it
    did change, paste the new one in and redeploy both services.
-5. Set the environment variables the button needs. `amplifier-shared` has `SLACK_CLIENT_ID`,
+5. Set the environment variables the button needs. `amplifier-shared` has
    `SLACK_SIGNING_SECRET` and `SLACK_BOT_TOKEN`. The `amplifier` Workflow service has
-   `SLACK_CLIENT_SECRET`, `AMPLIFIER_TOKEN_KEY`, `AMPLIFIER_REPOST_CHANNEL` and
+   `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `AMPLIFIER_TOKEN_KEY`, `AMPLIFIER_REPOST_CHANNEL` and
    `AMPLIFIER_PUBLIC_URL`. Redeploy both services afterwards. Where each value comes from:
 
    - `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` are all on the
