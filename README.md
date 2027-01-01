@@ -75,7 +75,7 @@ Please like/share our new customer story for OpenAI
 [ Repost to #amplify-wider ] [ Edit ]
 ```
 
-The lead line comes from the prompt in `prompts/post-summary.md`. When the summary call fails, the note still goes out. The parent opens with `AMPLIFIER_CALL_TO_ACTION`, names the reason, and quotes the draft preview.
+The lead line comes from the prompt in `prompts/post-summary.md`. When the summary call fails, the note still goes out. The parent opens with `AMPLIFIER_CALL_TO_ACTION`, says that it has no automatic summary, and quotes the draft preview. The error goes to the log. A repost leaves out the line about the summary.
 
 The announced marker is written as soon as the parent is delivered, not after the last reply. A failed reply leaves the thread missing a link, which is logged. The alternative is a later run posting a second parent.
 

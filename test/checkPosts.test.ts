@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TaskContext } from "@renderinc/sdk/workflows";
 import { checkPostsImpl } from "../src/amplifier/checkPosts.js";
 import { StillPublishingError } from "../src/amplifier/settle.js";
+import { SUMMARY_FAILED_LINE } from "../src/amplifier/template.js";
 import type { CheckPostsInput } from "../src/config.js";
 import type { PublishedPost } from "../src/typefully/types.js";
 import { messageBody, post } from "./support/fixtures.js";
@@ -603,7 +604,7 @@ describe("the note's summary", () => {
     );
   });
 
-  it("still posts, with the reason, when the summary fails", async () => {
+  it("still posts, without the error text, when the summary fails", async () => {
     const { ctx, calls } = runCtx({
       "typefully.listPublished": () => ({
         posts: [post("1", "2026-09-04T15:30:00Z", ["x"])],
@@ -616,7 +617,8 @@ describe("the note's summary", () => {
     const result = await check(ctx, BASE);
 
     const note = calls.find((c) => c.name === "amplifier.postNote")?.input;
-    expect(messageBody(note)).toContain("_(Summarization LLM call failed: 401 invalid x-api-key)_");
+    expect(messageBody(note)).toContain(SUMMARY_FAILED_LINE);
+    expect(messageBody(note)).not.toContain("401");
     expect(messageBody(note)).toContain("> preview 1");
     expect(result.notified).toBe(1);
     expect(result.notes[0]?.summarized).toBe(false);

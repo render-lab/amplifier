@@ -8,6 +8,7 @@ import {
   renderChildren,
   renderFlatNote,
   renderParent,
+  SUMMARY_FAILED_LINE,
   withoutNoteActions,
 } from "../src/amplifier/template.js";
 import type { PostGroup } from "../src/amplifier/group.js";
@@ -67,11 +68,9 @@ describe("renderParent", () => {
   });
 
   it("falls back to the call to action, the failure and the quote", () => {
-    const body = sectionText(
-      renderParent(crossPost, { summaryError: "401 invalid x-api-key" }).blocks,
-    );
+    const body = sectionText(renderParent(crossPost, { summaryFailed: true }).blocks);
     expect(body.startsWith(`${DEFAULT_CALL_TO_ACTION} 🧵`)).toBe(true);
-    expect(body).toContain("_(Summarization LLM call failed: 401 invalid x-api-key)_");
+    expect(body).toContain(SUMMARY_FAILED_LINE);
     expect(body).toContain("> We cut cold starts on Render by 40%.");
   });
 
@@ -260,9 +259,9 @@ describe("renderFlatNote", () => {
   });
 
   it("keeps the fallback lead line, the failure and the quote", () => {
-    const body = sectionText(renderFlatNote(singleLink, { summaryError: "boom" }).blocks);
+    const body = sectionText(renderFlatNote(singleLink, { summaryFailed: true }).blocks);
     expect(body.startsWith(DEFAULT_CALL_TO_ACTION)).toBe(true);
-    expect(body).toContain("_(Summarization LLM call failed: boom)_");
+    expect(body).toContain(SUMMARY_FAILED_LINE);
     expect(body).toContain("> We cut cold starts on Render by 40%.");
   });
 
