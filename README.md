@@ -8,9 +8,9 @@ It reads published drafts from Typefully, which is where the Render Twitter and 
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/render-lab/amplifier)
 
-The button applies `render.yaml`, which covers the webhook receiver, the Key Value instance,
-and the env groups. It does not create the Workflow service, because Blueprints do not support
-Workflows yet. Read [Deployment](docs/deployment.md) first; the button is step 5.
+The button applies `render.yaml`, which covers the Workflow service, the webhook receiver, the Key
+Value instance, and the shared env group. Read [Deployment](docs/deployment.md) first; the button
+is step 2.
 
 ## How it works
 
@@ -140,9 +140,9 @@ The argument is the draft id to put in the payload, so the event can point at wh
 
 ## Deployment
 
-[docs/deployment.md](docs/deployment.md) has the numbered steps: the Slack app, the Workflow
-service, the two env groups, the Blueprint apply, the Typefully webhook and the Notion
-integration. It also covers the Slack credentials and the OAuth redirect.
+[docs/deployment.md](docs/deployment.md) has the numbered steps: the Slack app, the shared env
+group, the Blueprint apply, the Typefully webhook and the Notion integration. It also covers the
+Slack credentials and the OAuth redirect.
 
 ## Reposting
 
@@ -206,12 +206,9 @@ reposted copy stays as it went out, and the confirmation says so.
 
 Notes posted before this shipped carry no Edit button.
 
-The receiver needs `SLACK_BOT_TOKEN` in `amplifier-triggers`, because it opens the box itself. A
-Slack `trigger_id` expires in three seconds, which is too little to start a workflow run first.
-It is the same `xoxb-` token `amplifier-workflow` holds, so paste the same value into both
-groups. Add it to the group rather than to the `amplifier-webhook` service, because
-`render.yaml` gives the service only `fromGroup: amplifier-triggers` and a variable set on the
-service is removed on the next Blueprint sync. Redeploy the receiver afterwards.
+The receiver needs `SLACK_BOT_TOKEN`, because it opens the box itself. A Slack `trigger_id` expires
+in three seconds, which is too little to start a workflow run first. The token is in the
+`amplifier-shared` env group, which both services read.
 
 Without the token, a click on Edit does nothing and Slack shows "This app responded with Status
 Code 500". Repost still works, because that path only starts a run. The receiver's log says
@@ -236,7 +233,7 @@ Reminders need `AMPLIFIER_REPOST_CHANNEL`, because the reminder asks for the but
 channel.
 
 The check runs as its own workflow run, started through the Render API, so the Workflow service
-needs `RENDER_API_KEY` and `WORKFLOW_SLUG` of its own on top of the ones the receiver has. The
+needs `RENDER_API_KEY`, from the `amplifier-shared` env group, and `WORKFLOW_SLUG`. The
 delay is a sleep inside `amplifier.remindRepost`: the SDK has no way to schedule a run for later,
 and holding the sleep in the announce run would mean a cancel or a deploy took the reminder with
 it. Without those two variables a run logs that it skipped the dispatch, and the note gets no
@@ -373,7 +370,7 @@ A manual run takes a permalink as `url` instead, or the draft id as `draftId`.
 | `SLACK_CHANNEL`                  | —                           | —     | Required. Channel the note goes to, with or without a leading `#`. Missing either this or the bot token fails the run.                                                                                                                               |
 | `SLACK_API_BASE_URL`             | Slack                       | —     | Local stub only. The bot token, and a clicker's user token, are sent to whatever host this names, so only a loopback address is accepted. Leave it unset in production.                                                                              |
 | `ANTHROPIC_API_KEY`              | —                           | —     | Required for the summary. Without it the note carries the fallback lead line.                                                                                                                                                                        |
-| `REDIS_URL`                      | —                           | —     | Required. The `amplifier-kv` internal connection string.                                                                                                                                                                                             |
+| `REDIS_URL`                      | —                           | —     | Required. The `amplifier-kv` internal connection string, which `render.yaml` sets.                                                                                                                                                                   |
 | `DRY_RUN`                        | `false`                     | —     | Set to exactly `true` to log the note instead of posting to Slack.                                                                                                                                                                                   |
 | `AMPLIFIER_LOOKBACK_MINUTES`     | `90`                        | ≥ 1   | Covers the gap between the event and the run, plus any retry backoff.                                                                                                                                                                                |
 | `AMPLIFIER_GROUP_WINDOW_MINUTES` | `10`                        | ≥ 0   | How close two drafts must be to share a note. `0` turns grouping off.                                                                                                                                                                                |
@@ -391,7 +388,7 @@ A manual run takes a permalink as `url` instead, or the draft id as `draftId`.
 | `AMPLIFIER_PING_OWNERS`          | see Notes                   | —     | Whether an announcement also DMs the launch's owners. On when `NOTION_TOKEN` and `NOTION_DATABASE_ID` are both set, off otherwise. Set it to `false` to turn the DMs off, or `true` to force them on.                                                |
 | `AMPLIFIER_REMINDER_MINUTES`     | `30`                        | 0–35  | How long after a note amplifier reminds the channel that nobody reposted it. `0` turns reminders off. The maximum is the timeout on `amplifier.remindRepost`, which spends the delay as a sleep. See [Repost reminders](#repost-reminders).          |
 | `AMPLIFIER_REMINDER_TEXT`        | see below                   | —     | The reminder's wording. `{channel}` in it is replaced with `AMPLIFIER_REPOST_CHANNEL`.                                                                                                                                                               |
-| `RENDER_API_KEY`                 | —                           | —     | Required for reminders. Starts the reminder's own run. The same key the receiver has.                                                                                                                                                                |
+| `RENDER_API_KEY`                 | —                           | —     | Required for reminders. Starts the reminder's own run. The same key the receiver has, with the same two permissions.                                                                                                                                 |
 | `WORKFLOW_SLUG`                  | —                           | —     | Required for reminders. The Workflow service's own slug, which it starts the reminder run against.                                                                                                                                                   |
 | `AMPLIFIER_REPOST_CHANNEL`       | —                           | —     | Channel the Repost button posts to. Unset means no button and no stored note. Also required for reminders. See [Reposting](#reposting).                                                                                                              |
 | `AMPLIFIER_REPOST_EMOJI`         | `white_check_mark`          | —     | Reaction added to a note that has been reposted. Must be an emoji the workspace has, or `reactions.add` answers `invalid_name`.                                                                                                                      |
@@ -413,22 +410,23 @@ Default ping ask: "Please click the Repost button in this thread"
 
 Default reminder text: "This post still needs to be shared in #{channel}. The first hour matters most, so can the owner or another team member share it?"
 
-Every variable above reaches the Workflow service through the `amplifier-workflow` env group, so set them there rather than on the service. You add most of them to the group by hand, in [deployment step 4](docs/deployment.md). `AMPLIFIER_SUMMARY_MODEL`, `AMPLIFIER_REPOST_EMOJI`, `NOTION_TYPEFULLY_PROPERTY` and `NOTION_OWNERS_PROPERTY` have literal values in `render.yaml`, so a Blueprint apply resets a Dashboard override of any of those four.
+On Render, `RENDER_API_KEY`, `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` come from the `amplifier-shared` env group, because both services read them. Set every other variable above on the `amplifier` Workflow service. A value on the service takes precedence over one from the group.
+
+`render.yaml` marks the values you supply with `sync: false`. Render asks for them on the first Blueprint apply only, so add them by hand on an existing deployment. `AMPLIFIER_SUMMARY_MODEL`, `AMPLIFIER_REPOST_EMOJI`, `NOTION_TYPEFULLY_PROPERTY` and `NOTION_OWNERS_PROPERTY` have literal values in `render.yaml`, so a Blueprint sync resets a Dashboard override of any of those four.
 
 ### Webhook receiver
 
-The table above covers the Workflow service. These variables belong to the `amplifier-webhook` service. They reach it through the `amplifier-triggers` env group, so set them there rather than on the service. `render.yaml` gives the service only `fromGroup: amplifier-triggers`, and a variable added straight to the service is removed on the next Blueprint sync.
+The table above covers the Workflow service. The `amplifier-webhook` service reads the variables below. The same three come from `amplifier-shared`. `TYPEFULLY_WEBHOOK_SECRET` is set on the service itself.
 
-| Variable                   | Default               | Range | Notes                                                                                                                                             |
-| -------------------------- | --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RENDER_API_KEY`           | —                     | —     | Required. Authenticates the dispatch call to the Render API.                                                                                      |
-| `WORKFLOW_SLUG`            | —                     | —     | Required. Set by hand in the Dashboard to the Workflow service's slug, `amplifier` for the Render team. The receiver refuses to start without it. |
-| `TYPEFULLY_WEBHOOK_SECRET` | —                     | —     | Required. The signing secret from Typefully, Settings > API. Unset means every delivery gets a 401.                                               |
-| `SLACK_SIGNING_SECRET`     | —                     | —     | Verifies Repost clicks and signs the OAuth `state`. Unset means every Slack request gets a 401.                                                   |
-| `SLACK_CLIENT_ID`          | —                     | —     | Builds the authorize link. The client secret does not belong here.                                                                                |
-| `SLACK_BOT_TOKEN`          | —                     | —     | Required for the Edit button. The receiver opens the edit box itself, on a `trigger_id` that expires in three seconds.                            |
-| `AMPLIFIER_PUBLIC_URL`     | `RENDER_EXTERNAL_URL` | —     | The receiver's own base URL, used to build the OAuth redirect. Only needed locally.                                                               |
-| `PORT`                     | `3000`                | —     | Render sets this. Only needed to run the receiver locally.                                                                                        |
+| Variable                   | Default               | Range | Notes                                                                                                                                |
+| -------------------------- | --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `RENDER_API_KEY`           | —                     | —     | Required. Starts runs and reads their results. Needs **Workflows > Read** and **Run workflow tasks > Run**, and no other permission. |
+| `WORKFLOW_SLUG`            | —                     | —     | Required. `render.yaml` sets it to the Workflow service's slug. The receiver refuses to start without it.                            |
+| `TYPEFULLY_WEBHOOK_SECRET` | —                     | —     | Required. The signing secret from Typefully, Settings > API. Unset means every delivery gets a 401.                                  |
+| `SLACK_SIGNING_SECRET`     | —                     | —     | Verifies Repost clicks and signs the OAuth `state`. Unset means every Slack request gets a 401.                                      |
+| `SLACK_BOT_TOKEN`          | —                     | —     | Required for the Edit button. The receiver opens the edit box itself, on a `trigger_id` that expires in three seconds.               |
+| `AMPLIFIER_PUBLIC_URL`     | `RENDER_EXTERNAL_URL` | —     | The receiver's own base URL, used to build the OAuth redirect. Only needed locally.                                                  |
+| `PORT`                     | `3000`                | —     | Render sets this. Only needed to run the receiver locally.                                                                           |
 
 ## Contributing
 

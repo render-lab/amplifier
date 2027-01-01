@@ -1,23 +1,82 @@
-# Blueprint for the amplifier trigger layer: the web service that receives
-# Typefully webhook deliveries and starts workflow runs, plus the Key Value
-# instance that records which posts have been announced and which launch pages
-# have been pinged. The Workflow service itself is created separately because
-# Blueprints don't support Workflows yet.
+# Blueprint for amplifier: the Workflow service that runs the tasks, the web
+# service that receives Typefully and Slack requests and starts workflow runs,
+# and the Key Value instance that holds the markers, locks and user tokens.
 #
-# Order: create the Slack app, create the Workflow service, create the two env
-# groups by hand with their values, apply this Blueprint, point the Slack app at
-# the receiver (its Interactivity Request URL at /slack/interactivity and its
-# OAuth Redirect URL at /slack/oauth/callback), link amplifier-workflow to the
-# Workflow service, add the amplifier-kv internal connection string to that group
-# as REDIS_URL, then register the receiver's public URL in Typefully under
-# Settings > API and copy the signing secret back into TYPEFULLY_WEBHOOK_SECRET.
-# The Notion integration comes last, and needs no receiver route.
+# Order: create the Slack app, apply this Blueprint and fill in the values it
+# asks for, add the three values to the amplifier-shared env group, point the
+# Slack app at the receiver (its Interactivity Request URL at
+# /slack/interactivity and its OAuth Redirect URL at /slack/oauth/callback), then
+# register the receiver's public URL in Typefully under Settings > API and copy
+# the signing secret into TYPEFULLY_WEBHOOK_SECRET on amplifier-webhook.
 # docs/deployment.md has the numbered steps.
+#
+# Render asks for a `sync: false` value only when it creates the Blueprint. On an
+# existing deployment, add a new `sync: false` variable to its service by hand.
 projects:
   - name: amplifier
     environments:
       - name: Production
         services:
+          - type: workflow
+            name: amplifier
+            runtime: node
+            region: oregon
+            buildCommand: pnpm install && pnpm build
+            startCommand: node dist/main.js
+            autoDeployTrigger: commit
+            envVars:
+              - fromGroup: amplifier-shared
+              - key: REDIS_URL
+                fromService:
+                  type: keyvalue
+                  name: amplifier-kv
+                  property: connectionString
+
+              # Secrets that only this service reads.
+              - key: TYPEFULLY_API_KEY
+                sync: false
+              - key: ANTHROPIC_API_KEY
+                sync: false
+              - key: SLACK_CLIENT_SECRET
+                sync: false
+              - key: NOTION_TOKEN
+                sync: false
+              # Encrypts the stored Slack user tokens. Make it with
+              # `openssl rand -base64 32`. It does not use `generateValue`,
+              # because a new value makes everybody authorize again.
+              - key: AMPLIFIER_TOKEN_KEY
+                sync: false
+
+              # Not secrets, but each deployment has its own values. A literal
+              # here would overwrite the Dashboard value on every sync.
+              - key: TYPEFULLY_SOCIAL_SET_ID
+                sync: false
+              - key: SLACK_CHANNEL
+                sync: false
+              - key: SLACK_CLIENT_ID
+                sync: false
+              - key: AMPLIFIER_REPOST_CHANNEL
+                sync: false
+              - key: NOTION_DATABASE_ID
+                sync: false
+              # This service's own slug, which the repost reminder needs, and the
+              # receiver's URL. They do not use `fromService`, because a new
+              # Blueprint then fails with a dependency cycle.
+              - key: WORKFLOW_SLUG
+                sync: false
+              - key: AMPLIFIER_PUBLIC_URL
+                sync: false
+
+              - key: AMPLIFIER_SUMMARY_MODEL
+                value: anthropic/claude-sonnet-5
+              - key: AMPLIFIER_REPOST_EMOJI
+                value: white_check_mark
+              # The launch page's two property names.
+              - key: NOTION_TYPEFULLY_PROPERTY
+                value: Typefully
+              - key: NOTION_OWNERS_PROPERTY
+                value: Owner
+
           - type: web
             name: amplifier-webhook
             runtime: node
@@ -27,8 +86,20 @@ projects:
             startCommand: node dist/webhook-server.js
             healthCheckPath: /healthz
             autoDeployTrigger: commit
+            # DISPATCH_TOKEN is deliberately absent. It gates POST /tasks/:task,
+            # which nothing in amplifier uses, and leaving it unset makes that
+            # route answer 401 to everything. Do not add it to make that route
+            # work; it should stay shut.
             envVars:
-              - fromGroup: amplifier-triggers
+              - fromGroup: amplifier-shared
+              - key: WORKFLOW_SLUG
+                fromService:
+                  type: workflow
+                  name: amplifier
+                  property: slug
+              # Typefully shows this secret after the webhook is registered.
+              - key: TYPEFULLY_WEBHOOK_SECRET
+                sync: false
 
           - type: keyvalue
             name: amplifier-kv
@@ -39,52 +110,16 @@ projects:
             # marker re-posts a note; an evicted token costs one re-authorize.
             maxmemoryPolicy: noeviction
             # Reachable only over the private network, so the Workflow service
-            # must be in this same workspace and region. Its project and
-            # environment do not have to match.
+            # must be in this same workspace and region.
             ipAllowList: []
 
         envVarGroups:
-          # Both groups are created by hand, with their values, before this
-          # Blueprint is applied. `sync: false` is ignored inside an env var
-          # group, so a group cannot prompt for a value and cannot carry a secret
-          # from this file. docs/deployment.md, step 4, lists the keys to add.
+          # The secrets that both services read: RENDER_API_KEY, SLACK_BOT_TOKEN and
+          # SLACK_SIGNING_SECRET. Add the values to the group in the Dashboard.
+          # Render ignores `sync: false` in an env group, so the three keys cannot
+          # be listed below. A sync keeps the keys that were added by hand.
           #
-          # DISPATCH_TOKEN is deliberately absent. It gates POST /tasks/:task,
-          # which nothing in amplifier uses, and leaving it unset makes that route
-          # answer 401 to everything. Do not add it to make that route work; it
-          # should stay shut.
-          - name: amplifier-triggers
+          # The receiver is public. Keep a secret that only the Workflow service
+          # reads out of this group.
+          - name: amplifier-shared
             envVars: []
-
-          # Every variable the hand-created Workflow service reads. No service in
-          # this Blueprint references this group: the receiver only starts runs.
-          # Attach it to the Workflow service in the dashboard. A Blueprint sync
-          # leaves the keys added there by hand alone.
-          #
-          # RENDER_API_KEY and WORKFLOW_SLUG belong in this group too, because
-          # the announce path starts the repost reminder's run through the Render
-          # API. A key is workspace-wide and a slug is deploy-specific, and
-          # `sync: false` is ignored inside an env var group, so both are added
-          # by hand. docs/deployment.md, step 4, lists them.
-          #
-          # AMPLIFIER_TOKEN_KEY encrypts the stored Slack user tokens. Add it by
-          # hand too. Only the Workflow service needs it.
-          - name: amplifier-workflow
-            envVars:
-              - key: AMPLIFIER_SUMMARY_MODEL
-                value: anthropic/claude-sonnet-5
-              - key: AMPLIFIER_REPOST_EMOJI
-                value: white_check_mark
-              # The launch page's two property names. Both are display-level
-              # Notion settings rather than secrets, so they carry literal
-              # values here.
-              #
-              # NOTION_DATABASE_ID is deliberately absent. It names one
-              # workspace's database, and a literal here would overwrite a
-              # Dashboard value on every Blueprint sync, so it is added to this
-              # group by hand alongside NOTION_TOKEN. docs/deployment.md, step 4,
-              # lists it.
-              - key: NOTION_TYPEFULLY_PROPERTY
-                value: Typefully
-              - key: NOTION_OWNERS_PROPERTY
-                value: Owner
