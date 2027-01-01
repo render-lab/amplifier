@@ -12,15 +12,15 @@ exact peer dependency: one physical copy means every task registers into the sam
 
 ## What amplifier takes from each package
 
-| Package                       | Version        | What amplifier uses it for                                                                                                                                        |
-| ----------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@render-lab/tasks-render-kv` | 0.3.0          | `get`, `set`, `deleteKeys`, `lock`, `unlock`. `src/amplifier/seen.ts` builds the announced markers and the in-flight locks from them.                             |
-| `@render-lab/tasks-slack`     | 0.3.0          | `postMessageImpl`, `webApiPort`, `addReaction`, and `SLACK_RETRY`. `src/slack/postNote.ts` wraps the first three.                                                 |
-| `@render-lab/tasks-llm`       | 0.8.1          | `complete`, called in `src/summary/summarize.ts` for the note's lead line.                                                                                        |
-| `@render-lab/tasks-core`      | 0.3.0          | `createHttpClient`, which backs the Typefully port in `src/typefully/client.ts` and the Notion port in `src/notion/client.ts`. Defines no tasks.                  |
-| `@render-lab/triggers`        | 0.2.0          | `createDispatchServer`, `renderDispatcher`, and the `WebhookAdapter` contract, which are the whole `amplifier-webhook` service.                                   |
-| `hono` + `@hono/node-server`  | 4.13.5 / 2.1.1 | The Slack routes mount on the Hono app `createDispatchServer` returns, and the receiver serves it itself. Pinned to the versions `@render-lab/triggers` resolves. |
-| `@render-lab/test-utils`      | 0.1.0          | `fakeCtx` for the tests and `localCtx` for `pnpm local:run`.                                                                                                      |
+| Package                       | Version        | What amplifier uses it for                                                                                                                                                             |
+| ----------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@render-lab/tasks-render-kv` | 0.3.0          | `get`, `set`, `deleteKeys`, `lock`, `unlock`. `src/amplifier/seen.ts` builds the announced markers and the in-flight locks from them. `src/slack/userTokens.ts` uses `defaultDeps.kv`. |
+| `@render-lab/tasks-slack`     | 0.3.0          | `postMessageImpl`, `webApiPort`, `addReaction`, and `SLACK_RETRY`. `src/slack/postNote.ts` wraps the first three.                                                                      |
+| `@render-lab/tasks-llm`       | 0.8.1          | `complete`, called in `src/summary/summarize.ts` for the note's lead line.                                                                                                             |
+| `@render-lab/tasks-core`      | 0.3.0          | `createHttpClient`, which backs the Typefully port in `src/typefully/client.ts` and the Notion port in `src/notion/client.ts`. Defines no tasks.                                       |
+| `@render-lab/triggers`        | 0.2.0          | `createDispatchServer`, `renderDispatcher`, and the `WebhookAdapter` contract, which are the whole `amplifier-webhook` service.                                                        |
+| `hono` + `@hono/node-server`  | 4.13.5 / 2.1.1 | The Slack routes mount on the Hono app `createDispatchServer` returns, and the receiver serves it itself. Pinned to the versions `@render-lab/triggers` resolves.                      |
+| `@render-lab/test-utils`      | 0.1.0          | `fakeCtx` for the tests and `localCtx` for `pnpm local:run`.                                                                                                                           |
 
 ## Amplifier's own tasks
 
@@ -66,6 +66,10 @@ through `callSlack` in `src/slack/api.ts`, because `SlackWebPort` in 0.3.0 wraps
 `users.lookupByEmail`, `conversations.open` or `chat.update`, and its own `slack.getPermalink`
 throws on an `ok: false` body and ignores `SLACK_API_BASE_URL`. `callSlack` returns the `ok: false` body instead: `users_not_found` is an
 answer about one person, not a transport failure.
+
+`src/slack/userTokens.ts` reads and writes the encrypted Slack user tokens through the Key Value port
+of `@render-lab/tasks-render-kv`, inside the task that uses the token. It starts no `kv.get` or `kv.set`
+task.
 
 ## Where the retry policies matter
 
@@ -145,9 +149,11 @@ itself, so `outgoingFetch` rewrites the host when that variable is set. `pnpm lo
 point the announce path at the local stub, the way `TYPEFULLY_BASE_URL` already does for Typefully.
 
 The wrapper builds its `SlackDeps` per call, so `SLACK_BOT_TOKEN` is read at call time and not at
-import. That also gives `amplifier.repost` posting-as-a-person for free: it hands `webApiPort` a copy
-of the environment with `SLACK_BOT_TOKEN` replaced by the clicker's user token, which keeps the second
-identity inside the vendor's client instead of adding a second HTTP path.
+import. To post as a person, `amplifier.repost` passes the clicker's user id as `asUserId`.
+`amplifier.postNote` reads that person's token, decrypts it with `AMPLIFIER_TOKEN_KEY`, and gives
+`webApiPort` a copy of the environment with `SLACK_BOT_TOKEN` replaced by the token. Both identities
+then use the vendor's client. If the person has no usable token, `amplifier.postNote` throws and does
+not post as the bot.
 
 `src/amplifier/storedNote.ts` exists for a missing task. `amplifier.repost` needs the thread's content,
 and 0.3.0 wraps no `conversations.replies` task, so reading the thread back from Slack would mean a raw

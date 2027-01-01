@@ -3,7 +3,7 @@ import { timingSafeEquals } from "../http/signature.js";
 
 /** Key a person's Slack user token is stored under. No TTL; see the README. */
 export function userTokenKey(userId: string): string {
-  return `amplifier:slack:user:${userId}`;
+  return `amplifier:slack:user-token:${userId}`;
 }
 
 /** The only scope a stakeholder grants: post as themselves. */

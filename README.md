@@ -158,7 +158,8 @@ button reads **Repost**.
 The first click asks for a one-time authorization. Amplifier has no token for that person
 yet, so it answers privately with an authorize link. Approving it grants `chat:write` for
 that one person, and clicking Repost again does the repost. The token is stored in
-`amplifier-kv` with no expiry. If Slack answers `token_revoked`, `invalid_auth` or
+`amplifier-kv` with no expiry, encrypted with `AMPLIFIER_TOKEN_KEY`. If you change the key,
+everybody must authorize again. If Slack answers `token_revoked`, `invalid_auth` or
 `account_inactive`, amplifier deletes the token and sends the authorize link again.
 
 Every person who clicks has to be a member of the repost channel. Slack answers
@@ -395,6 +396,7 @@ A manual run takes a permalink as `url` instead, or the draft id as `draftId`.
 | `SLACK_CLIENT_ID`                | —                           | —     | Needed for the user-token exchange. Slack app, Basic Information.                                                                                                                                                                                    |
 | `SLACK_CLIENT_SECRET`            | —                           | —     | Needed for the user-token exchange. Read only by `amplifier.saveUserToken`, so it never reaches the receiver.                                                                                                                                        |
 | `SLACK_SIGNING_SECRET`           | —                           | —     | Signs the authorize link's `state`. Must be the same value the receiver has, or the receiver rejects the link.                                                                                                                                       |
+| `AMPLIFIER_TOKEN_KEY`            | —                           | —     | Required for the Repost button. Encrypts the stored user tokens. 32 bytes of base64, made with `openssl rand -base64 32`. A new key makes everybody authorize again.                                                                                 |
 | `AMPLIFIER_PUBLIC_URL`           | —                           | —     | The receiver's base URL, such as `https://amplifier-webhook.onrender.com`. Required for the Repost button, because the Workflow service has no `RENDER_EXTERNAL_URL` of its own.                                                                     |
 
 A numeric variable set to a fraction, to something non-numeric, or to a value outside
