@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { repostedKey, repostInflightKey } from "../src/amplifier/reposted.js";
-import { repostImpl, type RepostInput } from "../src/amplifier/repost.js";
+import { repostImpl, type RepostDeps, type RepostInput } from "../src/amplifier/repost.js";
 import { loadConfig } from "../src/config.js";
 import { INFLIGHT_TTL_SECONDS } from "../src/amplifier/seen.js";
 import { noteKey, type StoredNote } from "../src/amplifier/storedNote.js";
@@ -73,6 +73,11 @@ function storedToken(): TokenStore {
   }).kv;
 }
 
+/** The deps of one run at NOW. U9's token is stored unless a test passes another store. */
+function deps(fetchImpl: typeof fetch, kv: TokenStore = storedToken()): RepostDeps {
+  return { fetchImpl, now: () => NOW, kv };
+}
+
 function handlers(overrides: TaskHandlers = {}): TaskHandlers {
   return {
     "kv.get": ({ key }: { key: string }) => {
@@ -104,11 +109,7 @@ describe("repostImpl, the happy path", () => {
   it("posts the parent and both replies into the repost channel as the clicker", async () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: true, threadTs: "17590000.001" });
     const sent = posted(calls);
@@ -126,7 +127,7 @@ describe("repostImpl, the happy path", () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx } = taskCtx(handlers());
     const byId = { ...env, AMPLIFIER_REPOST_CHANNEL: "C0123ABCD" };
-    await repostImpl(ctx, input, byId, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, byId, deps(fetchImpl));
 
     expect(texts).toEqual(["Reposted to <#C0123ABCD>."]);
   });
@@ -134,7 +135,7 @@ describe("repostImpl, the happy path", () => {
   it("keeps the replies in display order, threaded under the new parent", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     const sent = posted(calls);
     expect(sent[1]?.markdown).toContain("|LinkedIn post>");
@@ -146,7 +147,7 @@ describe("repostImpl, the happy path", () => {
   it("strips the button, so a repost cannot be reposted", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     const parent = posted(calls)[0];
     expect(parent?.blocks?.some((b: Record<string, unknown>) => b["type"] === "actions")).toBe(
@@ -180,7 +181,7 @@ describe("repostImpl, the happy path", () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
     const config = loadConfig({}, env);
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(
       calls.find((c) => c.name === "kv.set" && c.input.key === repostedKey(noteKey(["1"])))?.input,
@@ -200,11 +201,7 @@ describe("repostImpl, the happy path", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
     expect(result.reposted).toBe(true);
     expect(texts).toEqual(["Reposted to #amplify-wider."]);
   });
@@ -212,7 +209,7 @@ describe("repostImpl, the happy path", () => {
   it("reacts to the source parent with the bot token", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(calls.find((c) => c.name === "slack.addReaction")?.input).toEqual({
       channel: "C1",
@@ -228,11 +225,7 @@ describe("repostImpl, the happy path", () => {
       ctx,
       input,
       { ...env, AMPLIFIER_REPOST_EMOJI: "loudspeaker" },
-      {
-        fetchImpl,
-        now: () => NOW,
-        kv: storedToken(),
-      },
+      deps(fetchImpl),
     );
 
     expect(calls.find((c) => c.name === "slack.addReaction")?.input.emoji).toBe("loudspeaker");
@@ -241,7 +234,7 @@ describe("repostImpl, the happy path", () => {
   it("replies in the source thread naming who reposted, with the bot token", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     const reply = posted(calls).at(-1);
     expect(reply).toMatchObject({
@@ -261,11 +254,7 @@ describe("repostImpl, the happy path", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
     expect(result.reposted).toBe(true);
     expect(texts).toEqual(["Reposted to #amplify-wider."]);
   });
@@ -275,11 +264,7 @@ describe("repostImpl and the clicker's token", () => {
   it("passes only the user id to postNote", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls, results } = taskCtx(handlers());
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result.reposted).toBe(true);
     expect(JSON.stringify(calls)).not.toContain("xoxp-person");
@@ -296,11 +281,7 @@ describe("repostImpl and the clicker's token", () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
     const newKey = { ...env, AMPLIFIER_TOKEN_KEY: randomBytes(32).toString("base64") };
-    const result = await repostImpl(ctx, input, newKey, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, newKey, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "no-token" });
     expect(posted(calls)).toHaveLength(0);
@@ -317,7 +298,7 @@ describe("repostImpl and the clicker's token", () => {
         ctx,
         input,
         value ? { ...noKey, AMPLIFIER_TOKEN_KEY: value } : noKey,
-        { fetchImpl, now: () => NOW, kv: storedToken() },
+        deps(fetchImpl),
       );
 
       expect(result).toEqual({ reposted: false, reason: "no-authorize-link" });
@@ -333,11 +314,7 @@ describe("repostImpl, the refusals", () => {
   it("sends the authorize link when the clicker has no token", async () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: fakeTokenStore().kv,
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl, fakeTokenStore().kv));
 
     expect(result).toEqual({ reposted: false, reason: "no-token" });
     expect(posted(calls)).toHaveLength(0);
@@ -352,11 +329,7 @@ describe("repostImpl, the refusals", () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx } = taskCtx(handlers());
     const { SLACK_CLIENT_ID: _dropped, ...noClientId } = env;
-    const result = await repostImpl(ctx, input, noClientId, {
-      fetchImpl,
-      now: () => NOW,
-      kv: fakeTokenStore().kv,
-    });
+    const result = await repostImpl(ctx, input, noClientId, deps(fetchImpl, fakeTokenStore().kv));
 
     expect(result).toEqual({ reposted: false, reason: "no-authorize-link" });
     expect(texts[0]).toContain("SLACK_CLIENT_ID");
@@ -369,11 +342,7 @@ describe("repostImpl, the refusals", () => {
         "kv.get": () => ({ value: null }),
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "no-note" });
     expect(posted(calls)).toHaveLength(0);
@@ -389,11 +358,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "not-in-channel" });
     expect(texts[0]).toContain("Join #amplify-wider");
@@ -409,11 +374,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "not-in-channel" });
     expect(texts[0]).toContain("Join #amplify-wider");
@@ -430,11 +391,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "slack-refused" });
     expect(texts[0]).toContain("invalid_blocks");
@@ -450,17 +407,17 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "slack-refused" });
     expect(texts).toEqual([
       "Slack refused the repost: ratelimited. Nothing was posted to #amplify-wider.",
     ]);
-    expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+    // Released, so the next click can try again.
+    expect(calls.find((c) => c.name === "kv.unlock")?.input).toEqual({
+      key: repostInflightKey(noteKey(["1"])),
+      token: expect.stringMatching(/^amplifier:run:/),
+    });
   });
 
   it.each(["token_revoked", "invalid_auth", "account_inactive"])(
@@ -474,11 +431,7 @@ describe("repostImpl, the refusals", () => {
           },
         }),
       );
-      const result = await repostImpl(ctx, input, env, {
-        fetchImpl,
-        now: () => NOW,
-        kv: storedToken(),
-      });
+      const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
       expect(result).toEqual({ reposted: false, reason: "no-token" });
       expect(calls.find((c) => c.name === "kv.delete")?.input).toEqual({
@@ -501,11 +454,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "no-token" });
     expect(texts[0]).toContain("https://slack.com/oauth/v2/authorize?");
@@ -520,11 +469,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "slack-refused" });
     expect(texts[0]).toContain("msg_too_long");
@@ -548,11 +493,7 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "unconfirmed" });
     expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
@@ -567,11 +508,7 @@ describe("repostImpl, the refusals", () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
     const { AMPLIFIER_REPOST_CHANNEL: _dropped, ...noChannel } = env;
-    const result = await repostImpl(ctx, input, noChannel, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, noChannel, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "no-repost-channel" });
     expect(calls).toHaveLength(0);
@@ -581,16 +518,7 @@ describe("repostImpl, the refusals", () => {
   it("posts nothing and skips the reaction under DRY_RUN", async () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    const result = await repostImpl(
-      ctx,
-      input,
-      { ...env, DRY_RUN: "true" },
-      {
-        fetchImpl,
-        now: () => NOW,
-        kv: storedToken(),
-      },
-    );
+    const result = await repostImpl(ctx, input, { ...env, DRY_RUN: "true" }, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false });
     expect(posted(calls)).toHaveLength(0);
@@ -603,7 +531,7 @@ describe("repostImpl and a repeat click", () => {
   it("claims the note before it posts the parent", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     const names = calls.map((c) => c.name);
     expect(names.indexOf("kv.lock")).toBeLessThan(names.indexOf("amplifier.postNote"));
@@ -617,11 +545,7 @@ describe("repostImpl and a repeat click", () => {
   it("keeps the lock once the thread is posted, so a retry cannot post it twice", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result.reposted).toBe(true);
     expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
@@ -637,11 +561,7 @@ describe("repostImpl and a repeat click", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "already-reposted" });
     expect(posted(calls)).toEqual([]);
@@ -651,11 +571,7 @@ describe("repostImpl and a repeat click", () => {
   it("posts nothing while another click is reposting, and says so", async () => {
     const { texts, fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers({ "kv.lock": () => ({ acquired: false }) }));
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result).toEqual({ reposted: false, reason: "repost-in-flight" });
     expect(posted(calls)).toEqual([]);
@@ -674,11 +590,7 @@ describe("repostImpl and a repeat click", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(result.reason).toBe("not-in-channel");
     // Released, so the same person can join the channel and click again.
@@ -699,48 +611,17 @@ describe("repostImpl and a repeat click", () => {
         },
       }),
     );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: fakeTokenStore().kv,
-    });
+    const result = await repostImpl(ctx, input, env, deps(fetchImpl, fakeTokenStore().kv));
 
     expect(result).toEqual({ reposted: false, reason: "already-reposted" });
     expect(texts).toEqual(["Somebody already reposted this note to #amplify-wider."]);
     expect(calls.some((c) => c.name === "kv.lock")).toBe(false);
   });
 
-  it("releases the lock when Slack refuses the post, so the next click can try", async () => {
-    const { fetchImpl } = collectReplies();
-    const { ctx, calls } = taskCtx(
-      handlers({
-        "amplifier.postNote": () => {
-          throw new Error("Slack API chat.postMessage error: ratelimited");
-        },
-      }),
-    );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
-
-    expect(result.reason).toBe("slack-refused");
-    expect(calls.find((c) => c.name === "kv.unlock")?.input).toEqual({
-      key: repostInflightKey(noteKey(["1"])),
-      token: expect.stringMatching(/^amplifier:run:/),
-    });
-  });
-
   it("takes no lock in a dry run", async () => {
     const { fetchImpl } = collectReplies();
     const { ctx, calls } = taskCtx(handlers());
-    await repostImpl(
-      ctx,
-      input,
-      { ...env, DRY_RUN: "true" },
-      { fetchImpl, now: () => NOW, kv: storedToken() },
-    );
+    await repostImpl(ctx, input, { ...env, DRY_RUN: "true" }, deps(fetchImpl));
 
     expect(calls.some((c) => c.name === "kv.lock")).toBe(false);
   });

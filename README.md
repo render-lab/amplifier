@@ -174,9 +174,11 @@ repost cannot itself be reposted.
 
 Amplifier keeps the lock after it posts the parent, so a retry of `amplifier.repost`
 cannot post the thread twice. A failure on the parent post does not retry the task. The
-failure is logged and the clicker gets a private answer.
+clicker gets a private answer, and amplifier logs each failure except `not_in_channel`.
 
-- If Slack refuses the post, the answer gives the error code and the lock is released.
+- If Slack refuses the post, the lock is released. For `not_in_channel`, the answer asks the
+  clicker to join the channel. For `token_revoked`, `invalid_auth` or `account_inactive`, the
+  answer is the authorize link. For any other code, the answer gives the code.
 - If Slack does not confirm the post, the lock is held, because Slack may have accepted the
   message. The answer asks the clicker to check the repost channel and to click again in five
   minutes if the note is not there.
