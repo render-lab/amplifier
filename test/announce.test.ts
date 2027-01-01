@@ -119,6 +119,34 @@ describe("announceGroups, the stored note", () => {
     expect(note.parent.blocks?.some((b) => b["type"] === "actions")).toBe(true);
   });
 
+  it("stores the note before it posts the parent", async () => {
+    const { ctx, calls } = taskCtx(handlers());
+    await announceGroups(ctx, crossPost, loadConfig({}, withRepost), "run-1", {
+      startRun: vi.fn(),
+    });
+
+    const stored = calls.findIndex((c) => c.name === "kv.set" && c.input.key === noteKey(["1"]));
+    const parent = calls.findIndex((c) => c.name === "amplifier.postNote");
+    expect(stored).toBeGreaterThan(-1);
+    expect(stored).toBeLessThan(parent);
+  });
+
+  it("posts nothing and releases the lock when the note cannot be stored", async () => {
+    const { ctx, calls } = taskCtx(
+      handlers({
+        "kv.set": ({ key }: { key: string }) => {
+          if (key === noteKey(["1"])) throw new Error("kv down");
+          return { ok: true };
+        },
+      }),
+    );
+    await expect(
+      announceGroups(ctx, crossPost, loadConfig({}, withRepost), "run-1"),
+    ).rejects.toThrow("kv down");
+    expect(posted(calls)).toHaveLength(0);
+    expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+  });
+
   it("carries the seen TTL, so the record and the marker expire together", async () => {
     const { ctx, calls } = taskCtx(handlers());
     const config = loadConfig({}, withRepost);

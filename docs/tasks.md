@@ -157,8 +157,8 @@ not post as the bot.
 
 `src/amplifier/storedNote.ts` exists for a missing task. `amplifier.repost` needs the thread's content,
 and 0.3.0 wraps no `conversations.replies` task, so reading the thread back from Slack would mean a raw
-API call and a `channels:history` scope. `announceGroups` writes the rendered messages to Key Value
-when it posts them instead.
+API call and a `channels:history` scope. Instead, `announceGroups` writes the rendered messages to
+Key Value before it posts them.
 
 ## The Typefully and Notion ports
 

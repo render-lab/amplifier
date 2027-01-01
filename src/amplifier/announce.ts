@@ -47,7 +47,7 @@ export interface AnnounceResult {
 }
 
 /**
- * Summarize, claim, post, mark, release — once per group.
+ * Summarize, claim, store, post, mark, release — once per group.
  *
  * Both `amplifier.checkPosts` and `amplifier.announcePost` call this, so the
  * announce-once guarantee has one implementation.
@@ -113,6 +113,11 @@ export async function announceGroups(
       logDryRun(parent, replies);
     } else {
       try {
+        // Before the post, so a failed write leaves nothing in the channel and a
+        // retry is safe. A flat note also has the Repost button, which needs it.
+        if (config.repostChannel) {
+          await storeNote(ctx, key, { parent, replies }, config.seenTtlSeconds);
+        }
         const posted = await ctx.run(postNote, parent);
         delivered = posted.delivered;
         threadTs = posted.ts;
@@ -135,11 +140,6 @@ export async function announceGroups(
             `undelivered. Those drafts stay unannounced and a later run retries them.`,
         );
       } else {
-        // Stored for a flat note too, not only a thread, because both carry the
-        // Repost button now.
-        if (config.repostChannel) {
-          await storeNote(ctx, key, { parent, replies }, config.seenTtlSeconds);
-        }
         if (replies.length > 0) {
           await postLinkReplies(ctx, group, replies, threadTs);
         }
