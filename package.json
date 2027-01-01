@@ -12,7 +12,7 @@
     "url": "https://github.com/render-lab/amplifier/issues"
   },
   "type": "module",
-  "packageManager": "pnpm@11.18.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=24"
   },
