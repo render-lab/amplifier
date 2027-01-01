@@ -433,7 +433,11 @@ describe("repostImpl, the refusals", () => {
     expect(texts).toEqual([
       "Slack refused the repost: ratelimited. Nothing was posted to #amplify-wider.",
     ]);
-    expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+    // Released, so the next click can try again.
+    expect(calls.find((c) => c.name === "kv.unlock")?.input).toEqual({
+      key: repostInflightKey(noteKey(["1"])),
+      token: expect.stringMatching(/^amplifier:run:/),
+    });
   });
 
   it.each(["token_revoked", "invalid_auth", "account_inactive"])(
@@ -681,28 +685,6 @@ describe("repostImpl and a repeat click", () => {
     expect(result).toEqual({ reposted: false, reason: "already-reposted" });
     expect(texts).toEqual(["Somebody already reposted this note to #amplify-wider."]);
     expect(calls.some((c) => c.name === "kv.lock")).toBe(false);
-  });
-
-  it("releases the lock when Slack refuses the post, so the next click can try", async () => {
-    const { fetchImpl } = collectReplies();
-    const { ctx, calls } = taskCtx(
-      handlers({
-        "amplifier.postNote": () => {
-          throw new Error("Slack API chat.postMessage error: ratelimited");
-        },
-      }),
-    );
-    const result = await repostImpl(ctx, input, env, {
-      fetchImpl,
-      now: () => NOW,
-      kv: storedToken(),
-    });
-
-    expect(result.reason).toBe("slack-refused");
-    expect(calls.find((c) => c.name === "kv.unlock")?.input).toEqual({
-      key: repostInflightKey(noteKey(["1"])),
-      token: expect.stringMatching(/^amplifier:run:/),
-    });
   });
 
   it("takes no lock in a dry run", async () => {
