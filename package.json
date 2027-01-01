@@ -39,7 +39,7 @@
     "@render-lab/tasks-llm": "0.8.4",
     "@render-lab/tasks-render-kv": "0.3.2",
     "@render-lab/tasks-slack": "0.3.0",
-    "@render-lab/triggers": "0.2.0",
+    "@render-lab/triggers": "0.2.1",
     "@renderinc/sdk": "1.0.0",
     "hono": "4.13.26"
   },
