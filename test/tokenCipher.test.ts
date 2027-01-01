@@ -29,6 +29,15 @@ describe("encryptToken and decryptToken", () => {
     expect(decryptToken(encryptToken(TOKEN, "U9", key), "U9", randomBytes(32))).toBeNull();
   });
 
+  it("returns null when one byte of the ciphertext changed", () => {
+    const sealed = encryptToken(TOKEN, "U9", key);
+    const dataStart = sealed.lastIndexOf(".") + 1;
+    const data = Buffer.from(sealed.slice(dataStart), "base64url");
+    data.writeUInt8(data.readUInt8(0) ^ 1, 0);
+    const changed = sealed.slice(0, dataStart) + data.toString("base64url");
+    expect(decryptToken(changed, "U9", key)).toBeNull();
+  });
+
   it("returns null for a value that is not in the v1 format", () => {
     const sealed = encryptToken(TOKEN, "U9", key);
     const [, iv, tag, data] = sealed.split(".") as [string, string, string, string];
