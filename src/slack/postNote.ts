@@ -9,14 +9,20 @@ import {
   type SlackPort,
 } from "@render-lab/tasks-slack";
 import { SLACK_API_BASE_URL, slackBaseUrl } from "./api.js";
+import { readUserToken, type TokenStore } from "./userTokens.js";
 
 export interface PostNoteInput extends PostMessageInput {
   /** Parent message `ts`, to post this message as a reply in that thread. */
   threadTs?: string;
-  /** A Slack user token, to post as that person instead of as the bot. */
-  userToken?: string;
+  /** Slack id of the person to post as. The bot posts when this is not set. */
+  asUserId?: string;
   /** Whether a threaded reply also shows in the channel. Ignored without `threadTs`. */
   broadcast?: boolean;
+}
+
+export interface PostNoteDeps {
+  /** Where the user token of `asUserId` is stored. */
+  kv?: TokenStore;
 }
 
 /**
@@ -93,8 +99,12 @@ const noWebhookPort: SlackPort = {
  * with SLACK_BOT_TOKEN replaced, which keeps posting-as-a-person inside the
  * vendor's own client instead of adding a second HTTP path.
  */
-function slackDeps(env: NodeJS.ProcessEnv, input: PostNoteInput): SlackDeps {
-  const tokenEnv = input.userToken ? { ...env, SLACK_BOT_TOKEN: input.userToken } : env;
+function slackDeps(
+  env: NodeJS.ProcessEnv,
+  input: PostNoteInput,
+  asUserToken: string | undefined,
+): SlackDeps {
+  const tokenEnv = asUserToken ? { ...env, SLACK_BOT_TOKEN: asUserToken } : env;
   return {
     slack: noWebhookPort,
     web: webApiPort({
@@ -120,11 +130,15 @@ function slackDeps(env: NodeJS.ProcessEnv, input: PostNoteInput): SlackDeps {
  * Both a channel and a bot token are required, because `postMessageImpl` takes
  * the Web API route only when it has both, and only that route returns the `ts`
  * a thread reply needs.
+ *
+ * Also throws when `asUserId` has no usable token. The bot token is not a
+ * fallback, because the note would then post under the wrong name.
  */
 export async function postNoteImpl(
   ctx: TaskContext,
   input: PostNoteInput,
   env: NodeJS.ProcessEnv = process.env,
+  deps: PostNoteDeps = {},
 ): Promise<PostMessageResult> {
   if (!input.channel || !env.SLACK_BOT_TOKEN) {
     throw new Error(
@@ -132,12 +146,19 @@ export async function postNoteImpl(
         "with SLACK_CHANNEL.",
     );
   }
-  return postMessageImpl(ctx, input, slackDeps(env, input));
+  let asUserToken: string | undefined;
+  if (input.asUserId !== undefined) {
+    // Read inside the task that uses it.
+    const stored = await readUserToken(input.asUserId, env, deps.kv);
+    if (stored === null) throw new Error(`No usable Slack token for ${input.asUserId}.`);
+    asUserToken = stored;
+  }
+  return postMessageImpl(ctx, input, slackDeps(env, input, asUserToken));
 }
 
 /**
  * Post one note, threaded when `threadTs` is set and as a person when
- * `userToken` is. A threaded reply also shows in the channel when `broadcast`
+ * `asUserId` is. A threaded reply also shows in the channel when `broadcast`
  * is set.
  */
 export const postNote = task({ name: "amplifier.postNote", retry: SLACK_RETRY }, postNoteImpl);

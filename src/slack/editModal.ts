@@ -80,7 +80,7 @@ export function editView(meta: EditMeta, lead: string): SlackView {
         element: {
           type: "plain_text_input",
           action_id: LEAD_ACTION_ID,
-          multiline: true,
+          multiline: false,
           initial_value: lead,
           max_length: MAX_LEAD_LENGTH,
         },

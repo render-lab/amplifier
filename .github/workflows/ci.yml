@@ -1,5 +1,6 @@
-# Runs `pnpm check` — Prettier, ESLint, both tsconfigs, the vitest suite with its
-# coverage thresholds, and the build — on every push to main and every pull request.
+# Runs Prettier, ESLint, both tsconfigs, the vitest suite with its coverage
+# thresholds, and the build on every push to main and every pull request.
+# Each check is a separate step, so one failure does not hide the results of the others.
 #
 # No secrets are needed. The tests replace Typefully, Anthropic, Slack, and Key
 # Value with fakes from test/support, so the suite runs offline.
@@ -31,6 +32,20 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
 
-      - run: pnpm check
+      - run: pnpm format:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+      - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+      - run: pnpm test:coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+
+      - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}

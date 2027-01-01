@@ -47,7 +47,7 @@ export interface AnnounceResult {
 }
 
 /**
- * Summarize, claim, post, mark, release — once per group.
+ * Summarize, claim, store, post, mark, release — once per group.
  *
  * Both `amplifier.checkPosts` and `amplifier.announcePost` call this, so the
  * announce-once guarantee has one implementation.
@@ -105,6 +105,7 @@ export async function announceGroups(
     );
 
     let delivered = false;
+    let marked = false;
     let threadTs: string | undefined;
     // The channel id Slack echoed back. `parent.channel` may be a bare name,
     // and `chat.getPermalink` reads an id only.
@@ -113,12 +114,22 @@ export async function announceGroups(
       logDryRun(parent, replies);
     } else {
       try {
+        // Before the post, so a failed write leaves nothing in the channel and a
+        // retry is safe. A flat note also has the Repost button, which needs it.
+        if (config.repostChannel) {
+          await storeNote(ctx, key, { parent, replies }, config.seenTtlSeconds);
+        }
         const posted = await ctx.run(postNote, parent);
         delivered = posted.delivered;
         threadTs = posted.ts;
         noteChannel = posted.channel;
         if (delivered) {
-          await markAnnounced(ctx, group.draftIds, config.seenTtlSeconds);
+          marked = await tryMarkAnnounced(
+            ctx,
+            group.draftIds,
+            config.seenTtlSeconds,
+            "The run tries again after the replies.",
+          );
         }
       } catch (err) {
         await releaseGroup(ctx, claims);
@@ -135,11 +146,6 @@ export async function announceGroups(
             `undelivered. Those drafts stay unannounced and a later run retries them.`,
         );
       } else {
-        // Stored for a flat note too, not only a thread, because both carry the
-        // Repost button now.
-        if (config.repostChannel) {
-          await storeNote(ctx, key, { parent, replies }, config.seenTtlSeconds);
-        }
         if (replies.length > 0) {
           await postLinkReplies(ctx, group, replies, threadTs);
         }
@@ -147,9 +153,20 @@ export async function announceGroups(
           await pingLaunchOwners(ctx, group, noteChannel, threadTs);
         }
         await scheduleReminder(config, noteChannel ?? parent.channel, threadTs, key, opts.startRun);
+        if (!marked) {
+          marked = await tryMarkAnnounced(
+            ctx,
+            group.draftIds,
+            config.seenTtlSeconds,
+            "The run keeps the lock, so the note can be posted again after the lock expires.",
+          );
+        }
       }
     }
-    await releaseGroup(ctx, claims);
+    // A posted note with no marker keeps its lock. This stops a second post until the lock expires.
+    if (!delivered || marked) {
+      await releaseGroup(ctx, claims);
+    }
     notes.push({
       draftIds: group.draftIds,
       platforms,
@@ -190,7 +207,7 @@ function renderGroup(
   const noteOpts: RenderNoteOptions = {
     ...(config.slackChannel ? { channel: config.slackChannel } : {}),
     callToAction: config.callToAction,
-    ...(isSummary(summary) ? { summary: summary.line } : { summaryError: summary.error }),
+    ...(isSummary(summary) ? { summary: summary.line } : { summaryFailed: true }),
     ...(dropped.length > 0 ? { droppedPlatforms: dropped } : {}),
   };
   const platforms = notePlatforms(group);
@@ -213,9 +230,8 @@ function renderGroup(
 /**
  * Post the thread's links as replies under the note.
  *
- * A failure is logged rather than thrown. The announced marker is already
- * written, so throwing here would leave the drafts unmarked and a later run
- * would post a second parent; a thread missing one link is the smaller problem.
+ * A failure is logged rather than thrown. The note is already in the channel,
+ * and a thrown error would skip the rest of the announcement.
  */
 async function postLinkReplies(
   ctx: TaskContext,
@@ -233,10 +249,34 @@ async function postLinkReplies(
   await postReplies(ctx, replies, threadTs, (err) => {
     log.error(
       `[amplifier] A thread reply for ${group.draftIds.join(", ")} failed. The thread is ` +
-        `missing a link and the drafts stay announced.`,
+        `missing a link.`,
       err,
     );
   });
+}
+
+/**
+ * Write the announced markers, and report whether the write succeeded.
+ *
+ * A failure is logged rather than thrown, because the note is already in the channel.
+ * `onFailure` ends the log line with what the run does next.
+ */
+async function tryMarkAnnounced(
+  ctx: TaskContext,
+  draftIds: string[],
+  ttlSeconds: number,
+  onFailure: string,
+): Promise<boolean> {
+  try {
+    await markAnnounced(ctx, draftIds, ttlSeconds);
+    return true;
+  } catch (err) {
+    log.error(
+      `[amplifier] Could not save the announced marker for ${draftIds.join(", ")}. ${onFailure}`,
+      err,
+    );
+    return false;
+  }
 }
 
 /**

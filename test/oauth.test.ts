@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskRegistry } from "@renderinc/sdk/workflows";
 import {
@@ -9,13 +10,19 @@ import {
   verifyState,
 } from "../src/slack/oauth.js";
 import { saveUserTokenImpl } from "../src/amplifier/saveUserToken.js";
-import { taskCtx, type TaskHandlers } from "./support/taskCtx.js";
+import { decryptToken, tokenKey } from "../src/slack/tokenCipher.js";
+import { taskCtx } from "./support/taskCtx.js";
+import { fakeTokenStore } from "./support/tokenStore.js";
 
 const SECRET = "signing-secret";
 const NOW_MS = Date.parse("2026-09-11T12:00:00Z");
 const REDIRECT = "https://amplifier-webhook.onrender.com/slack/oauth/callback";
 
-const env = { SLACK_CLIENT_ID: "1234.5678", SLACK_CLIENT_SECRET: "client-secret" };
+const env = {
+  SLACK_CLIENT_ID: "1234.5678",
+  SLACK_CLIENT_SECRET: "client-secret",
+  AMPLIFIER_TOKEN_KEY: randomBytes(32).toString("base64"),
+};
 
 /** A fetch that answers `oauth.v2.access` with `body`, recording what it was sent. */
 function stubExchange(body: unknown, status = 200) {
@@ -29,10 +36,6 @@ function stubExchange(body: unknown, status = 200) {
     };
   }) as never;
   return { sent, fetchImpl };
-}
-
-function handlers(overrides: TaskHandlers = {}): TaskHandlers {
-  return { "kv.set": () => ({ ok: true }), ...overrides };
 }
 
 beforeEach(() => {
@@ -116,16 +119,17 @@ describe("saveUserTokenImpl", () => {
   const input = { code: "code-1", userId: "U9", redirectUri: REDIRECT };
   const ok = { ok: true, authed_user: { id: "U9", access_token: "xoxp-person" } };
 
-  it("stores the user token with no TTL", async () => {
+  it("stores the encrypted user token and starts no other task", async () => {
     const { sent, fetchImpl } = stubExchange(ok);
-    const { ctx, calls } = taskCtx(handlers());
-    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl });
+    const { ctx, calls } = taskCtx({});
+    const { kv, records } = fakeTokenStore();
+    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl, kv });
 
     expect(result).toEqual({ saved: true });
-    expect(calls[0]).toEqual({
-      name: "kv.set",
-      input: { key: userTokenKey("U9"), value: "xoxp-person" },
-    });
+    expect(calls).toHaveLength(0);
+    const sealed = records.get(userTokenKey("U9")) ?? "";
+    expect(sealed).not.toContain("xoxp-person");
+    expect(decryptToken(sealed, "U9", tokenKey(env))).toBe("xoxp-person");
     expect(sent[0]).toContain("code=code-1");
     expect(sent[0]).toContain("client_secret=client-secret");
   });
@@ -135,44 +139,75 @@ describe("saveUserTokenImpl", () => {
       ok: true,
       authed_user: { id: "U8", access_token: "xoxp-other" },
     });
-    const { ctx, calls } = taskCtx(handlers());
-    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl });
+    const { ctx } = taskCtx({});
+    const { kv, records } = fakeTokenStore();
+    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl, kv });
 
     expect(result.saved).toBe(false);
     expect(result.error).toContain("authorized U8");
-    expect(calls).toHaveLength(0);
+    expect(records.size).toBe(0);
   });
 
   it("reports the error Slack named", async () => {
     const { fetchImpl } = stubExchange({ ok: false, error: "invalid_code" });
-    const { ctx, calls } = taskCtx(handlers());
-    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl });
+    const { ctx } = taskCtx({});
+    const { kv, records } = fakeTokenStore();
+    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl, kv });
 
     expect(result.error).toContain("invalid_code");
-    expect(calls).toHaveLength(0);
+    expect(records.size).toBe(0);
   });
 
   it("reports a response with no user token", async () => {
     const { fetchImpl } = stubExchange({ ok: true, authed_user: { id: "U9" } });
-    const { ctx } = taskCtx(handlers());
+    const { ctx } = taskCtx({});
     const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl });
     expect(result.error).toContain("no user token");
   });
 
   it("reports a body that is not JSON", async () => {
     const { fetchImpl } = stubExchange("<html>502</html>", 502);
-    const { ctx } = taskCtx(handlers());
+    const { ctx } = taskCtx({});
     const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl });
     expect(result.error).toContain("not JSON");
   });
 
   it("reports missing client credentials instead of calling Slack", async () => {
     const { sent, fetchImpl } = stubExchange(ok);
-    const { ctx } = taskCtx(handlers());
+    const { ctx } = taskCtx({});
     const result = await saveUserTokenImpl(ctx, input, {}, { fetchImpl });
 
     expect(result.error).toContain("SLACK_CLIENT_ID");
     expect(sent).toHaveLength(0);
+  });
+
+  it("does not call Slack when AMPLIFIER_TOKEN_KEY is missing", async () => {
+    const { sent, fetchImpl } = stubExchange(ok);
+    const { ctx } = taskCtx({});
+    const { AMPLIFIER_TOKEN_KEY: _dropped, ...noKey } = env;
+    const { kv } = fakeTokenStore();
+    const result = await saveUserTokenImpl(ctx, input, noKey, { fetchImpl, kv });
+
+    expect(result).toEqual({
+      saved: false,
+      error: expect.stringContaining("AMPLIFIER_TOKEN_KEY"),
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("returns an error when the token cannot be stored", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { fetchImpl } = stubExchange(ok);
+    const { ctx } = taskCtx({});
+    const { kv } = fakeTokenStore();
+    vi.spyOn(kv, "set").mockRejectedValue(new Error("kv down"));
+    const result = await saveUserTokenImpl(ctx, input, env, { fetchImpl, kv });
+
+    expect(result.saved).toBe(false);
+    expect(result.error).toContain("could not be stored");
+    expect(JSON.stringify(result)).not.toContain("xoxp-person");
+    expect(logged).toHaveBeenCalledOnce();
+    expect(logged.mock.calls.flat().map(String).join(" ")).not.toContain("xoxp-person");
   });
 
   it("registers amplifier.saveUserToken with no retry policy", async () => {

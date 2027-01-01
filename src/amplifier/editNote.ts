@@ -17,7 +17,7 @@ export interface EditNoteInput {
   messageTs: string;
   /** Key Value key of the stored note, from the Edit button. */
   noteKey: string;
-  /** The new lead line, already trimmed and non-empty. */
+  /** The new lead: one line, trimmed and non-empty. */
   lead: string;
   /** Slack URL for answering the editor privately, from the Edit click. */
   responseUrl: string;

@@ -46,7 +46,7 @@ Typefully posts to the `amplifier-webhook` service when a draft publishes. The r
 
 1. Calls `typefully.listPublished` for published drafts in the configured social set.
 2. Keeps the drafts published in the last 90 minutes, then drops the ones Render Key Value already records as announced.
-3. Throws while the event's draft is enabled for a platform that has not reported a permalink, so a retry re-reads Typefully a minute later. Past the 10-minute settle deadline it announces the draft with whatever links exist, and the note names the platform it has no link for.
+3. Throws while the event's draft is enabled for a platform that has not reported a permalink, so a retry re-reads Typefully a minute later. Past the 10-minute settle deadline it announces the draft with whatever links exist, and the note names the platform it has no link for. It leaves any other draft that is still publishing to that draft's own event.
 4. Groups the rest, when they were published close together on different platforms, into one note.
 5. Asks Claude Sonnet 5, through `llm.complete`, for the one line that opens the note.
 6. Takes a 5-minute lock per draft.
@@ -75,13 +75,15 @@ Please like/share our new customer story for OpenAI
 [ Repost to #amplify-wider ] [ Edit ]
 ```
 
-The lead line comes from the prompt in `prompts/post-summary.md`. When the summary call fails, the note still goes out. The parent opens with `AMPLIFIER_CALL_TO_ACTION`, names the reason, and quotes the draft preview.
+The lead line comes from the prompt in `prompts/post-summary.md`. When the summary call fails, the note still goes out. The parent opens with `AMPLIFIER_CALL_TO_ACTION`, says that it has no automatic summary, and quotes the draft preview. The error goes to the log. A repost leaves out the line about the summary.
 
 The announced marker is written as soon as the parent is delivered, not after the last reply. A failed reply leaves the thread missing a link, which is logged. The alternative is a later run posting a second parent.
 
 Dedupe is per draft, not per note, so a LinkedIn post that arrives after its Twitter twin was announced still gets its own note.
 
 Delivery is at least once. The announced marker is written after Slack accepts the parent, so a run that dies in the gap between the two loses its lock within 5 minutes and the next run posts the same note again. The design accepts a duplicate note so that no note is lost.
+
+If the write of the announced marker fails, the run posts the replies and then tries the write again. If the second write also fails, the run keeps the 5-minute lock. A run that starts after the lock expires can post the note again.
 
 Every network call runs as a Render Tasks task, with its own retry policy. [docs/tasks.md](docs/tasks.md) lists which task comes from which package, and which ones amplifier defines itself.
 
@@ -158,7 +160,9 @@ button reads **Repost**.
 The first click asks for a one-time authorization. Amplifier has no token for that person
 yet, so it answers privately with an authorize link. Approving it grants `chat:write` for
 that one person, and clicking Repost again does the repost. The token is stored in
-`amplifier-kv` with no expiry, so nobody has to authorize twice.
+`amplifier-kv` with no expiry, encrypted with `AMPLIFIER_TOKEN_KEY`. If you change the key,
+everybody must authorize again. If Slack answers `token_revoked`, `invalid_auth` or
+`account_inactive`, amplifier deletes the token and sends the authorize link again.
 
 Every person who clicks has to be a member of the repost channel. Slack answers
 `not_in_channel` when they are not, and amplifier answers privately asking them to join
@@ -170,11 +174,16 @@ first repost is going out answers privately that it is already going out, and a 
 it landed answers that somebody already reposted it. A reposted note carries no button, so a
 repost cannot itself be reposted.
 
-The lock is held, not released, once the parent is posted, so a retry of `amplifier.repost`
-cannot post the thread twice. A repost that fails on the parent post is not retried either,
-because `chat.postMessage` is not idempotent and Slack may have accepted a message it then
-failed to report. The failure is logged, the clicker is told to check the repost channel, and
-the button works again once the lock expires five minutes later.
+Amplifier keeps the lock after it posts the parent, so a retry of `amplifier.repost`
+cannot post the thread twice. A failure on the parent post does not retry the task. The
+clicker gets a private answer, and amplifier logs each failure except `not_in_channel`.
+
+- If Slack refuses the post, the lock is released. For `not_in_channel`, the answer asks the
+  clicker to join the channel. For `token_revoked`, `invalid_auth` or `account_inactive`, the
+  answer is the authorize link. For any other code, the answer gives the code.
+- If Slack does not confirm the post, the lock is held, because Slack may have accepted the
+  message. The answer asks the clicker to check the repost channel and to click again in five
+  minutes if the note is not there.
 
 `amplifier.repost` reads the note's text from `amplifier-kv`, not from Slack. The record
 carries the same 30-day TTL as the announced marker, so an older note answers that it is
@@ -185,7 +194,7 @@ Unset `AMPLIFIER_REPOST_CHANNEL` to turn all of this off: no button, no stored n
 ## Editing a note
 
 A note that carries a Repost button carries an **Edit** button beside it. Clicking Edit opens a
-box holding the note's current text.
+one-line box that holds the first line of the note.
 
 Saving rewrites the note in the channel and the stored copy the Repost button posts. Slack marks
 the note as edited.
@@ -389,6 +398,7 @@ A manual run takes a permalink as `url` instead, or the draft id as `draftId`.
 | `SLACK_CLIENT_ID`                | —                           | —     | Needed for the user-token exchange. Slack app, Basic Information.                                                                                                                                                                                    |
 | `SLACK_CLIENT_SECRET`            | —                           | —     | Needed for the user-token exchange. Read only by `amplifier.saveUserToken`, so it never reaches the receiver.                                                                                                                                        |
 | `SLACK_SIGNING_SECRET`           | —                           | —     | Signs the authorize link's `state`. Must be the same value the receiver has, or the receiver rejects the link.                                                                                                                                       |
+| `AMPLIFIER_TOKEN_KEY`            | —                           | —     | Required for the Repost button. Encrypts the stored user tokens. 32 bytes of base64, made with `openssl rand -base64 32`. A new key makes everybody authorize again.                                                                                 |
 | `AMPLIFIER_PUBLIC_URL`           | —                           | —     | The receiver's base URL, such as `https://amplifier-webhook.onrender.com`. Required for the Repost button, because the Workflow service has no `RENDER_EXTERNAL_URL` of its own.                                                                     |
 
 A numeric variable set to a fraction, to something non-numeric, or to a value outside

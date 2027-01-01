@@ -1,8 +1,8 @@
 import { task, type TaskContext } from "@renderinc/sdk/workflows";
-import { set as kvSet } from "@render-lab/tasks-render-kv";
 import { loadConfig } from "../config.js";
-import { userTokenKey } from "../slack/oauth.js";
 import type { ResponseFetch } from "../slack/respond.js";
+import { tokenKey } from "../slack/tokenCipher.js";
+import { writeUserToken, type TokenStore } from "../slack/userTokens.js";
 import * as log from "../log.js";
 
 export interface SaveUserTokenInput {
@@ -22,6 +22,8 @@ export interface SaveUserTokenResult {
 
 export interface SaveUserTokenDeps {
   fetchImpl?: ResponseFetch;
+  /** Where the token is stored. */
+  kv?: TokenStore;
 }
 
 interface AccessResponse {
@@ -33,15 +35,15 @@ interface AccessResponse {
 /**
  * Raw implementation of amplifier.saveUserToken.
  *
- * Exchanges the code at `oauth.v2.access` and stores
- * `authed_user.access_token` with no expiry, so one authorization lasts until
- * the person or the workspace revokes it.
+ * Exchanges the code at `oauth.v2.access`, then encrypts
+ * `authed_user.access_token` and stores it with no expiry, so one authorization
+ * lasts until the person or the workspace revokes it.
  *
  * Every failure is returned rather than thrown, because the caller is the OAuth
  * callback and the browser needs a page explaining what went wrong.
  */
 export async function saveUserTokenImpl(
-  ctx: TaskContext,
+  _ctx: TaskContext,
   input: SaveUserTokenInput,
   env: NodeJS.ProcessEnv = process.env,
   deps: SaveUserTokenDeps = {},
@@ -49,6 +51,13 @@ export async function saveUserTokenImpl(
   const { slackClientId: clientId, slackClientSecret: clientSecret } = loadConfig({}, env);
   if (!clientId || !clientSecret) {
     return { saved: false, error: "SLACK_CLIENT_ID and SLACK_CLIENT_SECRET are not both set." };
+  }
+
+  // Checked before the exchange, because the code works only once.
+  try {
+    tokenKey(env);
+  } catch (err) {
+    return { saved: false, error: err instanceof Error ? err.message : String(err) };
   }
 
   const doFetch = deps.fetchImpl ?? fetch;
@@ -88,7 +97,15 @@ export async function saveUserTokenImpl(
     };
   }
 
-  await ctx.run(kvSet, { key: userTokenKey(input.userId), value: token });
+  try {
+    await writeUserToken(input.userId, token, env, deps.kv);
+  } catch (err) {
+    log.error(`[amplifier] Could not store the Slack user token of ${input.userId}.`, err);
+    return {
+      saved: false,
+      error: "The token could not be stored. Click Repost again for a new authorize link.",
+    };
+  }
   log.info(`[amplifier] Stored a Slack user token for ${input.userId}.`);
   return { saved: true };
 }

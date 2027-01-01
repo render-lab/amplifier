@@ -1,6 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { postNoteImpl } from "../src/slack/postNote.js";
+import { writeUserToken } from "../src/slack/userTokens.js";
 import { taskCtx } from "./support/taskCtx.js";
+import { fakeTokenStore } from "./support/tokenStore.js";
 
 interface Sent {
   url: string;
@@ -24,6 +27,11 @@ function captureFetch(json: unknown): { sent: Sent[]; restore: () => void } {
   }) as unknown as typeof fetch);
   return { sent, restore: () => spy.mockRestore() };
 }
+
+const userEnv = {
+  SLACK_BOT_TOKEN: "xoxb-test",
+  AMPLIFIER_TOKEN_KEY: randomBytes(32).toString("base64"),
+};
 
 const OK = { ok: true, channel: "C1", ts: "1.1" };
 
@@ -175,22 +183,35 @@ describe("postNoteImpl", () => {
     }
   });
 
-  it("authorizes with the user token when one is given", async () => {
+  it("authorizes with the stored token of asUserId", async () => {
     const { sent, restore } = captureFetch(OK);
     try {
-      const { ctx } = taskCtx({});
-      await postNoteImpl(
-        ctx,
-        { ...message, channel: "#social", userToken: "xoxp-person" },
-        { SLACK_BOT_TOKEN: "xoxb-test" },
-      );
+      const { ctx, calls } = taskCtx({});
+      const { kv } = fakeTokenStore();
+      await writeUserToken("U9", "xoxp-person", userEnv, kv);
+      await postNoteImpl(ctx, { ...message, channel: "#social", asUserId: "U9" }, userEnv, { kv });
       expect(sent[0]?.authorization).toBe("Bearer xoxp-person");
+      expect(calls).toHaveLength(0);
     } finally {
       restore();
     }
   });
 
-  it("authorizes with the bot token when no user token is given", async () => {
+  it("throws when asUserId has no usable token, and does not use the bot token", async () => {
+    const { sent, restore } = captureFetch(OK);
+    try {
+      const { ctx } = taskCtx({});
+      const { kv } = fakeTokenStore();
+      await expect(
+        postNoteImpl(ctx, { ...message, channel: "#social", asUserId: "U9" }, userEnv, { kv }),
+      ).rejects.toThrow("No usable Slack token for U9.");
+      expect(sent).toHaveLength(0);
+    } finally {
+      restore();
+    }
+  });
+
+  it("authorizes with the bot token when asUserId is not set", async () => {
     const { sent, restore } = captureFetch(OK);
     try {
       const { ctx } = taskCtx({});

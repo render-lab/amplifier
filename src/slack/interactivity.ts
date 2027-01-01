@@ -157,7 +157,7 @@ export function parseEditClick(payload: unknown): EditClick | null {
 /** A submitted edit modal. */
 export interface EditSubmit {
   meta: EditMeta;
-  /** Exactly what was typed. The receiver trims it and rejects a blank. */
+  /** Exactly what was typed. The receiver makes it one line and rejects a blank. */
   lead: string;
 }
 

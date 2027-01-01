@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { TaskContext } from "@renderinc/sdk/workflows";
 import { checkPostsImpl } from "../src/amplifier/checkPosts.js";
 import { StillPublishingError } from "../src/amplifier/settle.js";
+import { SUMMARY_FAILED_LINE } from "../src/amplifier/template.js";
 import type { CheckPostsInput } from "../src/config.js";
 import type { PublishedPost } from "../src/typefully/types.js";
 import { messageBody, post } from "./support/fixtures.js";
@@ -352,6 +353,85 @@ describe("checkPostsImpl", () => {
       expect(result.notified).toBe(1);
       expect(result.droppedPlatforms).toEqual([]);
     });
+
+    /** The event's draft, complete, beside draft 2 with X still in flight. */
+    function withPendingNeighbor(): PublishedPost[] {
+      return [
+        post("1", "2026-09-04T15:54:00Z", ["x"]),
+        post("2", "2026-09-04T15:55:00Z", ["linkedin"], { pending: ["x"] }),
+      ];
+    }
+
+    it("leaves another draft that is still publishing to its own event", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes.map((n) => n.draftIds)).toEqual([["1"]]);
+    });
+
+    it("leaves it when the event's draft is already announced", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+        "kv.get": (input) => ({ value: input.key === "amplifier:seen:1" ? "announced" : null }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes).toEqual([]);
+    });
+
+    it("announces another draft that has finished publishing", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({
+          posts: [
+            post("1", "2026-09-04T15:54:00Z", ["x"]),
+            post("2", "2026-09-04T15:55:00Z", ["linkedin"]),
+          ],
+        }),
+      });
+
+      const result = await check(ctx, PENDING);
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces a pending draft on a manual run", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, BASE);
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces a pending draft when settleMinutes is 0", async () => {
+      const { ctx } = runCtx({
+        "typefully.listPublished": () => ({ posts: withPendingNeighbor() }),
+      });
+
+      const result = await check(ctx, { ...PENDING, settleMinutes: 0 });
+
+      expect(result.notes.flatMap((n) => n.draftIds)).toEqual(["1", "2"]);
+    });
+
+    it("announces the other draft once, on its own event", async () => {
+      const kv = kvStore(NOW);
+      const slack: string[] = [];
+      const complete = [
+        post("1", "2026-09-04T15:54:00Z", ["x"]),
+        post("2", "2026-09-04T15:55:00Z", ["linkedin", "x"]),
+      ];
+
+      const run1 = await check(runAt(kv, withPendingNeighbor(), slack).ctx, PENDING);
+      const run2 = await check(runAt(kv, complete, slack).ctx, { ...PENDING, draftId: "2" });
+
+      expect(run1.notes.map((n) => n.draftIds)).toEqual([["1"]]);
+      expect(run2.notes.map((n) => n.draftIds)).toEqual([["2"]]);
+    });
   });
 });
 
@@ -524,7 +604,7 @@ describe("the note's summary", () => {
     );
   });
 
-  it("still posts, with the reason, when the summary fails", async () => {
+  it("still posts, without the error text, when the summary fails", async () => {
     const { ctx, calls } = runCtx({
       "typefully.listPublished": () => ({
         posts: [post("1", "2026-09-04T15:30:00Z", ["x"])],
@@ -537,7 +617,8 @@ describe("the note's summary", () => {
     const result = await check(ctx, BASE);
 
     const note = calls.find((c) => c.name === "amplifier.postNote")?.input;
-    expect(messageBody(note)).toContain("_(Summarization LLM call failed: 401 invalid x-api-key)_");
+    expect(messageBody(note)).toContain(SUMMARY_FAILED_LINE);
+    expect(messageBody(note)).not.toContain("401");
     expect(messageBody(note)).toContain("> preview 1");
     expect(result.notified).toBe(1);
     expect(result.notes[0]?.summarized).toBe(false);

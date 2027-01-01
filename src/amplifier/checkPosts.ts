@@ -63,24 +63,25 @@ export async function checkPostsImpl(
     recent.map((p) => p.draftId),
   );
 
+  // Set when settling is on. Only a webhook run gives an event time and a draft.
+  const settling =
+    config.settleMinutes > 0 && input.eventAt !== undefined && input.draftId !== undefined
+      ? { eventAt: input.eventAt, draftId: input.draftId }
+      : undefined;
+
   // Settle check. It sits after the marker read, so a draft an earlier run
   // already announced never blocks, and before `claimGroup`, so no in-flight
   // lock is held across the retry backoff.
   let droppedPlatforms: Platform[] = [];
-  if (
-    config.settleMinutes > 0 &&
-    input.eventAt !== undefined &&
-    input.draftId !== undefined &&
-    !announced.has(input.draftId)
-  ) {
-    const pending = pendingForDraft(recent, input.draftId);
+  if (settling && !announced.has(settling.draftId)) {
+    const pending = pendingForDraft(recent, settling.draftId);
     if (pending.length > 0) {
-      const deadlineMs = settleDeadlineMs(input.eventAt, config.settleMinutes);
+      const deadlineMs = settleDeadlineMs(settling.eventAt, config.settleMinutes);
       if (nowMs < deadlineMs) {
-        throw new StillPublishingError(input.draftId, pending, deadlineMs);
+        throw new StillPublishingError(settling.draftId, pending, deadlineMs);
       }
       log.warn(
-        `[amplifier] The settle deadline passed for draft ${input.draftId}. Announcing it ` +
+        `[amplifier] The settle deadline passed for draft ${settling.draftId}. Announcing it ` +
           `without ${pending.join(", ")}.`,
       );
       droppedPlatforms = pending;
@@ -88,7 +89,21 @@ export async function checkPostsImpl(
   }
 
   const unannounced = recent.filter((p) => !announced.has(p.draftId));
-  const groups = groupPosts(unannounced, config.groupWindowMinutes);
+  // Another draft that is still publishing has its own event, which waits for
+  // its links. An announcement now would leave those links out for good.
+  const unfinished = settling
+    ? unannounced.filter((p) => p.draftId !== settling.draftId && p.pending.length > 0)
+    : [];
+  if (unfinished.length > 0) {
+    log.info(
+      `[amplifier] Drafts still publishing, left to their own events: ` +
+        `${unfinished.map((p) => p.draftId).join(", ")}.`,
+    );
+  }
+  const groups = groupPosts(
+    unannounced.filter((p) => !unfinished.includes(p)),
+    config.groupWindowMinutes,
+  );
 
   const { notes, skipped } = await announceGroups(ctx, groups, config, runToken(), {
     ...(input.draftId !== undefined && droppedPlatforms.length > 0

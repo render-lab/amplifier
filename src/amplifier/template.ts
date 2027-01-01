@@ -27,14 +27,20 @@ export const THREAD_MARKER = " 🧵";
  */
 export const THREAD_MARKER_PATTERN = /\s*(?:🧵|:thread:)$/u;
 
+/**
+ * The line a note carries when it has no summary. The error goes to the log only.
+ * `lead.ts` removes this line by its text, so change both together.
+ */
+export const SUMMARY_FAILED_LINE = "_This note has no automatic summary._";
+
 export interface RenderNoteOptions {
   /** Slack channel to post to. Requires SLACK_BOT_TOKEN to be honored. */
   channel?: string;
   callToAction?: string;
   /** The model's one-line summary. When present it is the note's whole lead line. */
   summary?: string;
-  /** Why there is no summary, shown under the fallback lead line. */
-  summaryError?: string;
+  /** Adds `SUMMARY_FAILED_LINE` under the fallback lead line. */
+  summaryFailed?: boolean;
   /** Platforms the note has no link for because the settle deadline passed. */
   droppedPlatforms?: Platform[];
 }
@@ -97,14 +103,12 @@ function leadLine(opts: RenderNoteOptions): string {
 /**
  * The fallback body, used whenever the model wrote no summary.
  *
- * It carries the call to action, the reason the summary is missing, and the
- * draft's preview as a quote — the preview is the only content signal left, so
- * it is worth the extra lines.
+ * It carries the call to action, the failure line when the summary failed, and
+ * the draft's preview as a quote. The preview is the only content signal left,
+ * so it is worth the extra lines.
  */
 function fallbackBlocks(group: PostGroup, opts: RenderNoteOptions, lead: string): string[] {
-  const failure = opts.summaryError
-    ? `\n_(Summarization LLM call failed: ${opts.summaryError})_`
-    : "";
+  const failure = opts.summaryFailed ? `\n${SUMMARY_FAILED_LINE}` : "";
   const quotes = group.previews
     .filter((p) => p !== "")
     .map((p) => `> ${p}`)
