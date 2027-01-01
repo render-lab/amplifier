@@ -172,7 +172,7 @@ describe("repostImpl, the happy path", () => {
         }),
       }),
     );
-    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+    await repostImpl(ctx, input, env, deps(fetchImpl));
 
     expect(sectionMrkdwn(posted(calls)[0]?.blocks?.[0])).toBe("Lead\n\n> preview");
   });
