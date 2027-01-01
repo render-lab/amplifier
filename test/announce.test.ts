@@ -102,6 +102,64 @@ describe("announceGroups, cross-posted", () => {
   });
 });
 
+describe("announceGroups, the lock and the announced marker", () => {
+  /** A `kv.set` that fails the first `failures` writes of the announced marker. */
+  function failingMarker(failures: number): TaskHandlers {
+    let writes = 0;
+    return {
+      "kv.set": ({ key }: { key: string }) => {
+        if (key === "amplifier:seen:1" && (writes += 1) <= failures) throw new Error("kv down");
+        return { ok: true };
+      },
+    };
+  }
+
+  it("sends the whole thread and keeps the lock when the marker cannot be saved", async () => {
+    const { ctx, calls } = taskCtx(handlers(failingMarker(Infinity)));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { notes } = await announceGroups(ctx, crossPost, loadConfig({}, env), "run-1");
+      expect(notes[0]?.delivered).toBe(true);
+      expect(posted(calls)).toHaveLength(3);
+      expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
+      expect(error.mock.calls[0]?.[0]).toMatch(/Could not save the announced marker for 1/);
+      const kept = error.mock.calls.filter(([line]) => String(line).includes("keeps the lock"));
+      expect(kept).toHaveLength(1);
+      expect(kept[0]?.[0]).toMatch(/can be posted again after the lock expires/);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("releases the lock when the second try saves the marker", async () => {
+    const { ctx, calls } = taskCtx(handlers(failingMarker(1)));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await announceGroups(ctx, crossPost, loadConfig({}, env), "run-1");
+      const writes = calls.filter((c) => c.name === "kv.set" && c.input.key === "amplifier:seen:1");
+      expect(writes).toHaveLength(2);
+      const lastReply = calls.map((c) => c.name).lastIndexOf("amplifier.postNote");
+      expect(calls.lastIndexOf(writes[1]!)).toBeGreaterThan(lastReply);
+      expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("releases the lock when the note was not delivered", async () => {
+    const { ctx, calls } = taskCtx(
+      handlers({ "amplifier.postNote": () => ({ delivered: false }) }),
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await announceGroups(ctx, crossPost, loadConfig({}, env), "run-1");
+      expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
 describe("announceGroups, the stored note", () => {
   const withRepost = { ...env, AMPLIFIER_REPOST_CHANNEL: "#amplify-wider" };
 
