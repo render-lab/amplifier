@@ -22,10 +22,10 @@ importers:
         version: 0.3.2(@renderinc/sdk@1.0.0)(supports-color@7.2.0)
       '@render-lab/tasks-slack':
         specifier: 0.3.0
-        version: 0.3.0(@render-lab/triggers@0.2.0)(@renderinc/sdk@1.0.0)
+        version: 0.3.0(@render-lab/triggers@0.2.1(@renderinc/sdk@1.0.0))(@renderinc/sdk@1.0.0)
       '@render-lab/triggers':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1
+        version: 0.2.1(@renderinc/sdk@1.0.0)
       '@renderinc/sdk':
         specifier: 1.0.0
         version: 1.0.0
@@ -425,8 +425,10 @@ packages:
     peerDependencies:
       '@renderinc/sdk': ^1.0.0
 
-  '@render-lab/triggers@0.2.0':
-    resolution: {integrity: sha512-cvf1DRHu4RHFaRNJsZGQXrz0Fm/FXZrPguMozR9KQF1nk2yG8NysW5WbHbRnu8KKfH+G2kSMPsX6e7HB/H0xdg==}
+  '@render-lab/triggers@0.2.1':
+    resolution: {integrity: sha512-X7A7B4sK+2cCRZ44KzpucH3mvIrlwJ4GdA826DC/Bw/d+sh16EtbasiC8ju/4Ff/hsa2CWqOSYqcVf99qdc1UA==}
+    peerDependencies:
+      '@renderinc/sdk': ^1.0.0
 
   '@renderinc/sdk@1.0.0':
     resolution: {integrity: sha512-upLn8LBi8j6C43FyIl33cSAIOtsAmvU2CZXNY0Y7rE0Pt8N7g8tX8MmNB10z9BZMh8WLIrwNCtwCd1dPskl45g==}
@@ -1525,25 +1527,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@render-lab/tasks-slack@0.3.0(@render-lab/triggers@0.2.0)(@renderinc/sdk@1.0.0)':
+  '@render-lab/tasks-slack@0.3.0(@render-lab/triggers@0.2.1(@renderinc/sdk@1.0.0))(@renderinc/sdk@1.0.0)':
     dependencies:
       '@render-lab/tasks-core': 0.2.0(@renderinc/sdk@1.0.0)
       '@renderinc/sdk': 1.0.0
     optionalDependencies:
-      '@render-lab/triggers': 0.2.0
+      '@render-lab/triggers': 0.2.1(@renderinc/sdk@1.0.0)
 
   '@render-lab/test-utils@0.1.1(@renderinc/sdk@1.0.0)':
     dependencies:
       '@renderinc/sdk': 1.0.0
 
-  '@render-lab/triggers@0.2.0':
+  '@render-lab/triggers@0.2.1(@renderinc/sdk@1.0.0)':
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.26)
       '@renderinc/sdk': 1.0.0
       hono: 4.13.26
-    transitivePeerDependencies:
-      - '@node-rs/xxhash'
-      - '@opentelemetry/api'
 
   '@renderinc/sdk@1.0.0':
     dependencies:
