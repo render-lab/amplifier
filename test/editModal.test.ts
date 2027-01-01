@@ -48,7 +48,7 @@ describe("editView", () => {
       blocks: [
         {
           block_id: LEAD_BLOCK_ID,
-          element: { action_id: LEAD_ACTION_ID, initial_value: "Old summary", multiline: true },
+          element: { action_id: LEAD_ACTION_ID, initial_value: "Old summary", multiline: false },
         },
       ],
     });

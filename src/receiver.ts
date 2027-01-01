@@ -134,7 +134,9 @@ export function buildReceiver(opts: ReceiverOptions): Hono {
 
       const submit = parseEditSubmit(payload);
       if (submit) {
-        const lead = submit.lead.trim();
+        // Only the first line of a note is its lead. A second line would stay
+        // in the note after every later edit.
+        const lead = submit.lead.trim().replace(/\s*\n\s*/g, " ");
         if (lead === "") {
           // `response_action` keeps the modal open with the error under the
           // input, which is the only way to answer a submission inline.

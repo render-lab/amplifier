@@ -194,7 +194,7 @@ Unset `AMPLIFIER_REPOST_CHANNEL` to turn all of this off: no button, no stored n
 ## Editing a note
 
 A note that carries a Repost button carries an **Edit** button beside it. Clicking Edit opens a
-box holding the note's current text.
+one-line box that holds the first line of the note.
 
 Saving rewrites the note in the channel and the stored copy the Repost button posts. Slack marks
 the note as edited.
