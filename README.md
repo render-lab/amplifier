@@ -158,7 +158,8 @@ button reads **Repost**.
 The first click asks for a one-time authorization. Amplifier has no token for that person
 yet, so it answers privately with an authorize link. Approving it grants `chat:write` for
 that one person, and clicking Repost again does the repost. The token is stored in
-`amplifier-kv` with no expiry, so nobody has to authorize twice.
+`amplifier-kv` with no expiry. If Slack answers `token_revoked`, `invalid_auth` or
+`account_inactive`, amplifier deletes the token and sends the authorize link again.
 
 Every person who clicks has to be a member of the repost channel. Slack answers
 `not_in_channel` when they are not, and amplifier answers privately asking them to join
@@ -170,11 +171,16 @@ first repost is going out answers privately that it is already going out, and a 
 it landed answers that somebody already reposted it. A reposted note carries no button, so a
 repost cannot itself be reposted.
 
-The lock is held, not released, once the parent is posted, so a retry of `amplifier.repost`
-cannot post the thread twice. A repost that fails on the parent post is not retried either,
-because `chat.postMessage` is not idempotent and Slack may have accepted a message it then
-failed to report. The failure is logged, the clicker is told to check the repost channel, and
-the button works again once the lock expires five minutes later.
+Amplifier keeps the lock after it posts the parent, so a retry of `amplifier.repost`
+cannot post the thread twice. A failure on the parent post does not retry the task. The
+clicker gets a private answer, and amplifier logs each failure except `not_in_channel`.
+
+- If Slack refuses the post, the lock is released. For `not_in_channel`, the answer asks the
+  clicker to join the channel. For `token_revoked`, `invalid_auth` or `account_inactive`, the
+  answer is the authorize link. For any other code, the answer gives the code.
+- If Slack does not confirm the post, the lock is held, because Slack may have accepted the
+  message. The answer asks the clicker to check the repost channel and to click again in five
+  minutes if the note is not there.
 
 `amplifier.repost` reads the note's text from `amplifier-kv`, not from Slack. The record
 carries the same 30-day TTL as the announced marker, so an older note answers that it is

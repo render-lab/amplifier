@@ -67,6 +67,7 @@ function handlers(overrides: TaskHandlers = {}): TaskHandlers {
     "kv.set": () => ({ ok: true }),
     "kv.lock": () => ({ acquired: true }),
     "kv.unlock": () => ({ released: true }),
+    "kv.delete": () => ({ deleted: 1 }),
     "amplifier.postNote": () => ({ delivered: true, channel: "C2", ts: "17590000.001" }),
     "slack.addReaction": () => ({ ok: true }),
     ...overrides,
@@ -290,9 +291,9 @@ describe("repostImpl, the refusals", () => {
     expect(texts[0]).toContain("Join #amplify-wider");
   });
 
-  it("rethrows a failure whose text merely mentions a code it handles", async () => {
-    const { fetchImpl } = collectReplies();
-    const { ctx } = taskCtx(
+  it("reads only the parsed code, not a code the message quotes", async () => {
+    const { texts, fetchImpl } = collectReplies();
+    const { ctx, calls } = taskCtx(
       handlers({
         "amplifier.postNote": () => {
           throw new Error(
@@ -301,23 +302,117 @@ describe("repostImpl, the refusals", () => {
         },
       }),
     );
-    await expect(repostImpl(ctx, input, env, { fetchImpl, now: () => NOW })).rejects.toThrow(
-      /invalid_blocks/,
-    );
+    const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+    expect(result).toEqual({ reposted: false, reason: "slack-refused" });
+    expect(texts[0]).toContain("invalid_blocks");
+    expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
   });
 
-  it("rethrows any other Slack failure, so REPOST_RETRY fires", async () => {
-    const { fetchImpl } = collectReplies();
-    const { ctx } = taskCtx(
+  it("does not throw on a rate limit, because a retry would find its own lock", async () => {
+    const { texts, fetchImpl } = collectReplies();
+    const { ctx, calls } = taskCtx(
       handlers({
         "amplifier.postNote": () => {
           throw new Error("Slack API chat.postMessage error: ratelimited");
         },
       }),
     );
-    await expect(repostImpl(ctx, input, env, { fetchImpl, now: () => NOW })).rejects.toThrow(
-      /ratelimited/,
+    const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+    expect(result).toEqual({ reposted: false, reason: "slack-refused" });
+    expect(texts).toEqual([
+      "Slack refused the repost: ratelimited. Nothing was posted to #amplify-wider.",
+    ]);
+    // Released, so the next click can try again.
+    expect(calls.find((c) => c.name === "kv.unlock")?.input).toEqual({
+      key: repostInflightKey(noteKey(["1"])),
+      token: expect.stringMatching(/^amplifier:run:/),
+    });
+  });
+
+  it.each(["token_revoked", "invalid_auth", "account_inactive"])(
+    "deletes the token and sends the authorize link on %s",
+    async (code) => {
+      const { texts, fetchImpl } = collectReplies();
+      const { ctx, calls } = taskCtx(
+        handlers({
+          "amplifier.postNote": () => {
+            throw new Error(`Subtask failed: Slack API chat.postMessage error: ${code}`);
+          },
+        }),
+      );
+      const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+      expect(result).toEqual({ reposted: false, reason: "no-token" });
+      expect(calls.find((c) => c.name === "kv.delete")?.input).toEqual({
+        keys: [userTokenKey("U9")],
+      });
+      expect(calls.some((c) => c.name === "kv.unlock")).toBe(true);
+      expect(texts[0]).toContain("https://slack.com/oauth/v2/authorize?");
+    },
+  );
+
+  it("still sends the authorize link when the token cannot be deleted", async () => {
+    const { texts, fetchImpl } = collectReplies();
+    const { ctx } = taskCtx(
+      handlers({
+        "amplifier.postNote": () => {
+          throw new Error("Slack API chat.postMessage error: token_revoked");
+        },
+        "kv.delete": () => {
+          throw new Error("kv down");
+        },
+      }),
     );
+    const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+    expect(result).toEqual({ reposted: false, reason: "no-token" });
+    expect(texts[0]).toContain("https://slack.com/oauth/v2/authorize?");
+  });
+
+  it("names any other refusal and releases the lock", async () => {
+    const { texts, fetchImpl } = collectReplies();
+    const { ctx, calls } = taskCtx(
+      handlers({
+        "amplifier.postNote": () => {
+          throw new Error("Slack API chat.postMessage error: msg_too_long");
+        },
+      }),
+    );
+    const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+    expect(result).toEqual({ reposted: false, reason: "slack-refused" });
+    expect(texts[0]).toContain("msg_too_long");
+    expect(calls.filter((c) => c.name === "kv.unlock")).toHaveLength(1);
+    expect(calls.some((c) => c.name === "kv.delete")).toBe(false);
+  });
+
+  it.each([
+    "Slack API chat.postMessage error: internal_error",
+    "Slack API chat.postMessage error: fatal_error",
+    "Slack API chat.postMessage error: request_timeout",
+    "Slack API chat.postMessage error: service_unavailable",
+    "Slack API chat.postMessage error: unknown",
+    "fetch failed",
+  ])("holds the lock when Slack did not confirm the post: %s", async (message) => {
+    const { texts, fetchImpl } = collectReplies();
+    const { ctx, calls } = taskCtx(
+      handlers({
+        "amplifier.postNote": () => {
+          throw new Error(message);
+        },
+      }),
+    );
+    const result = await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW });
+
+    expect(result).toEqual({ reposted: false, reason: "unconfirmed" });
+    expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
+    expect(calls.some((c) => c.name === "kv.delete")).toBe(false);
+    expect(texts).toEqual([
+      "Slack did not confirm the repost. Check #amplify-wider. If the note is not there, " +
+        "click Repost again in 5 minutes.",
+    ]);
   });
 
   it("says so when no repost channel is configured", async () => {
@@ -443,24 +538,6 @@ describe("repostImpl and a repeat click", () => {
     expect(result).toEqual({ reposted: false, reason: "already-reposted" });
     expect(texts).toEqual(["Somebody already reposted this note to #amplify-wider."]);
     expect(calls.some((c) => c.name === "kv.lock")).toBe(false);
-  });
-
-  it("keeps the claim when the parent post fails for any other reason", async () => {
-    const { fetchImpl } = collectReplies();
-    const { ctx, calls } = taskCtx(
-      handlers({
-        "amplifier.postNote": () => {
-          throw new Error("Slack API chat.postMessage error: ratelimited");
-        },
-      }),
-    );
-
-    await expect(repostImpl(ctx, input, env, { fetchImpl, now: () => NOW })).rejects.toThrow(
-      "ratelimited",
-    );
-    // Slack may have taken the post it failed to report, so the retry is given
-    // up rather than risking a second thread.
-    expect(calls.some((c) => c.name === "kv.unlock")).toBe(false);
   });
 
   it("takes no lock in a dry run", async () => {
