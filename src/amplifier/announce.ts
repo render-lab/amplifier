@@ -190,7 +190,7 @@ function renderGroup(
   const noteOpts: RenderNoteOptions = {
     ...(config.slackChannel ? { channel: config.slackChannel } : {}),
     callToAction: config.callToAction,
-    ...(isSummary(summary) ? { summary: summary.line } : { summaryError: summary.error }),
+    ...(isSummary(summary) ? { summary: summary.line } : { summaryFailed: true }),
     ...(dropped.length > 0 ? { droppedPlatforms: dropped } : {}),
   };
   const platforms = notePlatforms(group);

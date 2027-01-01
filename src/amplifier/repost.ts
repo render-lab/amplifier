@@ -15,6 +15,7 @@ import { respondEphemeral, type ResponseFetch } from "../slack/respond.js";
 import { postReplies } from "../slack/thread.js";
 import { tokenKey } from "../slack/tokenCipher.js";
 import { readUserToken, type TokenStore } from "../slack/userTokens.js";
+import { withoutFailureLine } from "./lead.js";
 import { claimNote, isRepostClaimed } from "./repostClaim.js";
 import { repostedKey } from "./reposted.js";
 import { releaseClaim, runToken } from "./seen.js";
@@ -164,7 +165,10 @@ export async function repostImpl(
     return { reposted: false, reason: "no-note" };
   }
 
-  const parent = { ...withoutNoteActions(note.parent), channel: repostChannel };
+  const parent = {
+    ...withoutFailureLine(withoutNoteActions(note.parent)),
+    channel: repostChannel,
+  };
   const replies = note.replies.map((r) => ({ ...r, channel: repostChannel }));
 
   if (config.dryRun) {

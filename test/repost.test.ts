@@ -8,7 +8,13 @@ import { noteKey, type StoredNote } from "../src/amplifier/storedNote.js";
 import { userTokenKey } from "../src/slack/oauth.js";
 import { encryptToken, tokenKey } from "../src/slack/tokenCipher.js";
 import type { TokenStore } from "../src/slack/userTokens.js";
-import { renderChildren, renderParent } from "../src/amplifier/template.js";
+import {
+  renderChildren,
+  renderParent,
+  section,
+  sectionMrkdwn,
+  SUMMARY_FAILED_LINE,
+} from "../src/amplifier/template.js";
 import { group } from "./support/fixtures.js";
 import { taskCtx, type TaskCall, type TaskHandlers } from "./support/taskCtx.js";
 import { fakeTokenStore } from "./support/tokenStore.js";
@@ -147,6 +153,27 @@ describe("repostImpl, the happy path", () => {
       false,
     );
     expect(parent?.blocks).toHaveLength(1);
+  });
+
+  it.each([
+    ["the current", SUMMARY_FAILED_LINE],
+    ["the old", "_(Summarization LLM call failed: timeout\nrequest id 7)_"],
+  ])("reposts a stored note without %s failure line", async (_name, line) => {
+    const failed: StoredNote = {
+      ...stored,
+      parent: { text: "Lead", blocks: [section(`Lead\n${line}\n\n> preview`)] },
+    };
+    const { fetchImpl } = collectReplies();
+    const { ctx, calls } = taskCtx(
+      handlers({
+        "kv.get": ({ key }: { key: string }) => ({
+          value: key === repostedKey(noteKey(["1"])) ? null : JSON.stringify(failed),
+        }),
+      }),
+    );
+    await repostImpl(ctx, input, env, { fetchImpl, now: () => NOW, kv: storedToken() });
+
+    expect(sectionMrkdwn(posted(calls)[0]?.blocks?.[0])).toBe("Lead\n\n> preview");
   });
 
   it("records the note as reposted, so it gets no reminder", async () => {
