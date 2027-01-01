@@ -9,8 +9,8 @@ import * as log from "../log.js";
  *
  * `amplifier.repost` needs the thread's content, and `@render-lab/tasks-slack`
  * 0.3.0 wraps no `conversations.replies` task, so reading the thread back from
- * Slack would mean a raw API call and a `channels:history` scope. `announce`
- * writes the rendered messages here instead, before it posts them.
+ * Slack would mean a raw API call and a `channels:history` scope. Instead,
+ * `announceGroups` writes the rendered messages here before it posts them.
  */
 export interface StoredNote {
   parent: PostMessageInput;
