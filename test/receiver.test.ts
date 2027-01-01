@@ -288,6 +288,31 @@ describe("POST /slack/interactivity, editing", () => {
     ]);
   });
 
+  it("joins a submission with several lines into one", async () => {
+    const { dispatcher, started } = recordingDispatcher();
+    const lines = {
+      ...submission,
+      view: {
+        ...submission.view,
+        state: {
+          values: {
+            [LEAD_BLOCK_ID]: { [LEAD_ACTION_ID]: { value: "First line\n\n  second line " } },
+          },
+        },
+      },
+    };
+    const body = clickBody(lines);
+
+    await interactivity(dispatcher, body, {
+      ...FORM_ENCODED,
+      ...slackSignedHeaders(body, SECRET, TIMESTAMP),
+    });
+
+    expect(started).toMatchObject([
+      { task: "amplifier.editNote", args: [{ lead: "First line second line" }] },
+    ]);
+  });
+
   it("answers a blank edit with a field error and starts nothing", async () => {
     const { dispatcher, started } = recordingDispatcher();
     const blank = {
