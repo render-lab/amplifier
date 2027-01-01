@@ -12,8 +12,8 @@ pnpm check
 ```
 
 That runs Prettier, ESLint, both tsconfigs, the test suite with coverage thresholds, and the
-build. CI runs the same command and needs no secrets, because the tests replace Typefully,
-Anthropic, Slack, and Key Value with the fakes in `test/support`.
+build. CI runs the same checks as separate steps and needs no secrets, because the tests replace
+Typefully, Anthropic, Slack, and Key Value with the fakes in `test/support`.
 
 `pnpm lint:fix` and `pnpm format` fix most of what the first two steps report.
 
