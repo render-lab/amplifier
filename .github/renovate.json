@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>render-lab/renovate-config"]
+  "extends": ["local>render-lab/renovate-config"],
+  "packageRules": [
+    {
+      "description": "typescript-eslint does not support TypeScript 7. Remove this rule when it does.",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6.1.0"
+    }
+  ]
 }
